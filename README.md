@@ -13,35 +13,39 @@ No root. No AccessibilityService. No HTTPS interception. Just DNS.
 ## Architecture
 
 ```
-                          ┌──────────────────────────────────────────┐
-  Apps / system DNS  ───▶ │  VpnService TUN — DNS-only               │
-  (UDP + TCP fallback)    │  local   10.111.222.2/32                 │
-                          │          fd00:111:222::2/128             │
-                          │  routes  10.111.222.1/32   (dummy DNS)    │
-                          │          fd00:111:222::1/128 (dummy DNS)  │
-                          └────────────────────┬─────────────────────┘
-                                               │ parse IPv4/IPv6 + DNS
-                                               ▼
-                          ┌──────────────────────────────────────────┐
-                          │  DomainFilterEngine (suffix trie)        │
-                          │  immutable safe allowlist                │
-                          │    > user allowlist                      │
-                          │    > user blocklist                      │
-                          │    > remote + bundled blocklists         │
-                          └───────────┬──────────────────┬───────────┘
-                              BLOCKED │                  │ ALLOWED
-                                      ▼                  ▼
-                     ┌────────────────────────┐  ┌─────────────────────────────┐
-                     │ synthesize in-place   │  │ DNS-over-HTTPS upstream      │
-                     │ A → 0.0.0.0           │  │ 1.1.1.1 · 9.9.9.9 · 8.8.8.8   │
-                     │ AAAA → ::             │  │ 2.5s timeout → secondary DoH │
-                     │ HTTPS/SVCB → NODATA   │  │ then socket-protected UDP    │
-                     │ TTL 60s               │  │ LRU cache (TTL 30–300s)       │
-                     └────────────────────────┘  └──────────────┬──────────────┘
-                                                                │ 5 consecutive
-                                                                ▼ failures
-                                                   fail-open: stop blackholing
-                                                   internet, notify the UI
+                      +--------------------------------------------+
+Apps / system DNS --> | VpnService TUN (DNS-only)                  |
+(UDP + TCP fallback)  | local   10.111.222.2/32                    |
+                      |         fd00:111:222::2/128                |
+                      | routes  10.111.222.1/32     (dummy DNS)    |
+                      |         fd00:111:222::1/128 (dummy DNS)    |
+                      +--------------------------------------------+
+                                             |
+                                             | parse IPv4/IPv6 + DNS
+                                             v
+                      +--------------------------------------------+
+                      | DomainFilterEngine (suffix trie)           |
+                      | immutable safe allowlist                   |
+                      |   > user allowlist                         |
+                      |   > user blocklist                         |
+                      |   > remote + bundled blocklists            |
+                      +--------------------------------------------+
+                BLOCKED |                                 | ALLOWED
+                        v                                 v
+          +--------------------------+   +---------------------------------+
+          | synthesize in-place      |   | DNS-over-HTTPS upstream         |
+          | A          -> 0.0.0.0    |   | 1.1.1.1 / 9.9.9.9 / 8.8.8.8     |
+          | AAAA       -> ::         |   | 2.5s timeout -> secondary DoH   |
+          | HTTPS/SVCB -> NODATA     |   | then socket-protected UDP       |
+          | TTL 60s                  |   | LRU cache (TTL 30-300s)         |
+          +--------------------------+   +---------------------------------+
+                                                          |
+                                                          | 5 consecutive failures
+                                                          v
+                                         +---------------------------------+
+                                         | fail-open: stop blackholing     |
+                                         | internet, notify the UI         |
+                                         +---------------------------------+
 ```
 
 Only two host routes are ever installed on the TUN interface. No `0.0.0.0/0`,
