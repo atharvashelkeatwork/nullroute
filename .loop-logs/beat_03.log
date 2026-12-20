@@ -1,0 +1,1874 @@
+[0m
+> build · subq-savant-1.4-free
+I'll start by reading the project state and guidance files.
+[0m→ [0mRead SPEC.md 
+[0m$ [0mls -la && cat GUIDANCE.md 2>/dev/null | head -100
+total 96
+drwxrwxr-x 10 atharva atharva 4096 Dec 20 09:29 .
+drwxrwxr-x  3 atharva atharva 4096 Dec 20 08:30 ..
+-rw-rw-r--  1 atharva atharva 3175 Dec 20 08:27 AGENTS.md
+drwxrwxr-x  4 atharva atharva 4096 Dec 20 08:36 app
+drwxrwxr-x  3 atharva atharva 4096 Dec 20 08:38 build
+-rw-rw-r--  1 atharva atharva  300 Dec 20 08:32 build.gradle.kts
+drwxrwxr-x  8 atharva atharva 4096 Dec 20 09:40 .git
+-rw-rw-r--  1 atharva atharva   94 Dec 20 08:32 .gitignore
+drwxrwxr-x  5 atharva atharva 4096 Dec 20 08:36 .gradle
+drwxrwxr-x  3 atharva atharva 4096 Dec 20 08:34 gradle
+-rw-rw-r--  1 atharva atharva  185 Dec 20 08:32 gradle.properties
+-rwxrwxr-x  1 atharva atharva 8752 Dec 20 08:34 gradlew
+-rw-rw-r--  1 atharva atharva 2966 Dec 20 08:34 gradlew.bat
+drwxrwxr-x  3 atharva atharva 4096 Dec 20 08:38 .kotlin
+-rw-rw-r--  1 atharva atharva   50 Dec 20 08:32 local.properties
+drwxrwxr-x  2 atharva atharva 4096 Dec 20 08:49 .loop-logs
+drwxrwxr-x  2 atharva atharva 4096 Dec 20 08:27 scripts
+-rw-rw-r--  1 atharva atharva  533 Dec 20 08:32 settings.gradle.kts
+-rw-rw-r--  1 atharva atharva 6154 Dec 20 08:27 SPEC.md
+-rw-rw-r--  1 atharva atharva 6524 Dec 20 09:40 STATE.md
+> build · subq-savant-1.4-free
+[0m$ [0mcat scripts/verify.sh; ls scripts
+#!/usr/bin/env bash
+set -euo pipefail
+
+FINAL_MODE=false
+[[ "${1:-}" == "--final" ]] && FINAL_MODE=true
+
+echo "=== [1/4] Checking Anti-Brick & Privacy Static Invariants ==="
+if [ -d "app/src/main" ]; then
+  # Forbid full-tunnel routing (0.0.0.0/0 or ::/0)
+  if grep -rnE 'addRoute\s*\(\s*"0\.0\.0\.0"\s*,\s*0\s*\)|addRoute\s*\(\s*"::"\s*,\s*0\s*\)' app/src/main; then
+    echo "FAIL: Full-tunnel route detected! Must use DNS-only routing."
+    exit 1
+  fi
+
+  # If VpnService exists, enforce self-exclusion
+  if grep -rl "VpnService" app/src/main >/dev/null 2>&1; then
+    if ! grep -rn "addDisallowedApplication" app/src/main >/dev/null 2>&1; then
+      echo "FAIL: VpnService present without addDisallowedApplication() self-exclusion!"
+      exit 1
+    fi
+  fi
+
+  # If AccessibilityService exists, enforce package scoping to YouTube
+  if grep -rl "AccessibilityService" app/src/main >/dev/null 2>&1; then
+    if ! grep -rn "com.google.android.youtube" app/src/main/res/xml >/dev/null 2>&1; then
+      echo "FAIL: AccessibilityService present without android:packageNames scoped to YouTube in res/xml!"
+      exit 1
+    fi
+  fi
+fi
+
+echo "=== [2/4] Building Debug APK ==="
+if [ ! -f "./gradlew" ]; then
+  echo "FAIL: ./gradlew missing."
+  exit 1
+fi
+chmod +x ./gradlew
+./gradlew assembleDebug --no-daemon
+
+echo "=== [3/4] Running JVM Unit Tests ==="
+./gradlew testDebugUnitTest --no-daemon
+
+echo "=== [4/4] Final Artifact & Component Checks ==="
+if [ "$FINAL_MODE" = true ]; then
+  APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+  if [ ! -f "$APK_PATH" ]; then
+    echo "FAIL: Expected APK not found at $APK_PATH"
+    exit 1
+  fi
+  for req in \
+    "AdShieldVpnService" \
+    "DomainFilterEngine" \
+    "UpstreamDnsClient" \
+    "ConnectivityWatchdog" \
+    "YouTubeAdSkipAccessibilityService" \
+    "YouTubeAdSkipController" \
+    "AdFreeYouTubeScreen" \
+    "YouTubeUrlFilter"; do
+    if ! grep -rn "$req" app/src/main >/dev/null 2>&1; then
+      echo "FAIL: Missing required component: $req"
+      exit 1
+    fi
+  done
+  echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
+else
+  echo "PASS: Milestone checks succeeded."
+fi
+loop.sh
+verify.sh
+[0m$ [0mfind app/src -type f | sort; echo ---; cat app/build.gradle.kts; echo ---; cat app/src/main/AndroidManifest.xml
+app/src/main/AndroidManifest.xml
+app/src/main/assets/default_blocklist.txt
+app/src/main/assets/safe_allowlist.txt
+app/src/main/java/com/adshield/app/dns/Checksums.kt
+app/src/main/java/com/adshield/app/dns/DnsMessageParser.kt
+app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+app/src/main/java/com/adshield/app/dns/DnsTcpFraming.kt
+app/src/main/java/com/adshield/app/dns/DnsTunPacketParser.kt
+app/src/main/java/com/adshield/app/dns/DnsTypes.kt
+app/src/main/java/com/adshield/app/dns/IpPacketParser.kt
+app/src/main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt
+app/src/main/java/com/adshield/app/dns/ParsedIpPacket.kt
+app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
+app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
+app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
+app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
+app/src/main/java/com/adshield/app/filter/FilterRuleSet.kt
+app/src/main/java/com/adshield/app/filter/ImmutableSafeAllowlist.kt
+app/src/main/java/com/adshield/app/MainActivity.kt
+app/src/main/java/com/adshield/app/upstream/CaptivePortalMonitor.kt
+app/src/main/java/com/adshield/app/upstream/ConnectivityWatchdog.kt
+app/src/main/java/com/adshield/app/upstream/DnsResponseCache.kt
+app/src/main/java/com/adshield/app/upstream/DnsResponseMeta.kt
+app/src/main/java/com/adshield/app/upstream/DnsUpstream.kt
+app/src/main/java/com/adshield/app/upstream/DohPreset.kt
+app/src/main/java/com/adshield/app/upstream/DohTransport.kt
+app/src/main/java/com/adshield/app/upstream/OkHttpDohTransport.kt
+app/src/main/java/com/adshield/app/upstream/UpstreamDnsClient.kt
+app/src/main/res/values/strings.xml
+app/src/main/res/values/themes.xml
+app/src/test/java/com/adshield/app/dns/ChecksumsTest.kt
+app/src/test/java/com/adshield/app/dns/DnsMessageParserTest.kt
+app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+app/src/test/java/com/adshield/app/dns/DnsTcpFramingTest.kt
+app/src/test/java/com/adshield/app/dns/DnsTunPacketParserTest.kt
+app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt
+app/src/test/java/com/adshield/app/dns/IpPacketParserTest.kt
+app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
+app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
+app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
+app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
+app/src/test/java/com/adshield/app/filter/SafeAllowlistTest.kt
+app/src/test/java/com/adshield/app/filter/TestAssets.kt
+app/src/test/java/com/adshield/app/upstream/ConnectivityWatchdogTest.kt
+app/src/test/java/com/adshield/app/upstream/DnsResponseCacheTest.kt
+app/src/test/java/com/adshield/app/upstream/DnsResponseMetaTest.kt
+app/src/test/java/com/adshield/app/upstream/DohPresetTest.kt
+app/src/test/java/com/adshield/app/upstream/OkHttpDohTransportTest.kt
+app/src/test/java/com/adshield/app/upstream/UdpDnsUpstreamTest.kt
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt
+app/src/test/java/com/adshield/app/upstream/UpstreamTestData.kt
+---
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.adshield.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.adshield.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.activity:activity-compose:1.10.1")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    implementation(platform("androidx.compose:compose-bom:2025.04.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+}
+---
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="true"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AdShield">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTunPacketParser.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/UpstreamDnsClient.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/ConnectivityWatchdog.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/DohTransport.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/CaptivePortalMonitor.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/ParsedIpPacket.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/DnsUpstream.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/MainActivity.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/OkHttpDohTransport.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTypes.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTcpFraming.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/DohPreset.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsMessageParser.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/IpPacketParser.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterRuleSet.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/ImmutableSafeAllowlist.kt 
+[0m→ [0mRead app/src/main/res/values/strings.xml 
+[0m$ [0mgit status --short; git log --oneline -8; ls .loop-logs; tail -30 .loop-logs/* 2>/dev/null | head -60
+M .loop-logs/beat_03.log
+51ed4db chore(loop): beat 2 checkpoint (M4 via opencode/subq-savant-1.4-free)
+68d2633 chore(loop): beat 1 checkpoint (M3 via opencode/subq-savant-1.4-free)
+f061c51 chore(loop): beat 1 checkpoint (M2 via opencode/subq-savant-1.4-free)
+9e13d7d feat(loop): add automatic subq-savant -> big-pickle fallback
+e4a5d08 init: AdShield OpenCode loop harness (M1-M6)
+beat_01.log
+beat_02_fallback.log
+beat_02.log
+beat_03.log
+beat_04.log
+> build · subq-savant-1.4-free
+[0m$ [0mfor f in .loop-logs/beat_03.log .loop-logs/beat_04.log; do echo "== $f"; tail -80 "$f"; done
+== .loop-logs/beat_03.log
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.activity:activity-compose:1.10.1")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    implementation(platform("androidx.compose:compose-bom:2025.04.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+}
+---
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="true"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AdShield">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTunPacketParser.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/UpstreamDnsClient.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/ConnectivityWatchdog.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/DohTransport.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/CaptivePortalMonitor.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/ParsedIpPacket.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/DnsUpstream.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/MainActivity.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/OkHttpDohTransport.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTypes.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTcpFraming.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/DohPreset.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsMessageParser.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/IpPacketParser.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterRuleSet.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/ImmutableSafeAllowlist.kt 
+[0m→ [0mRead app/src/main/res/values/strings.xml 
+[0m$ [0mgit status --short; git log --oneline -8; ls .loop-logs; tail -30 .loop-logs/* 2>/dev/null | head -60
+M .loop-logs/beat_03.log
+51ed4db chore(loop): beat 2 checkpoint (M4 via opencode/subq-savant-1.4-free)
+68d2633 chore(loop): beat 1 checkpoint (M3 via opencode/subq-savant-1.4-free)
+f061c51 chore(loop): beat 1 checkpoint (M2 via opencode/subq-savant-1.4-free)
+9e13d7d feat(loop): add automatic subq-savant -> big-pickle fallback
+e4a5d08 init: AdShield OpenCode loop harness (M1-M6)
+beat_01.log
+beat_02_fallback.log
+beat_02.log
+beat_03.log
+beat_04.log
+> build · subq-savant-1.4-free
+== .loop-logs/beat_04.log
+> build · subq-savant-1.4-free
+[0m→ [0mSkill "android-cli" 
+> build · subq-savant-1.4-free
+[0m$ [0mandroid info 2>&1 | head -20; android docs search "VpnService foreground service type specialUse" 2>&1 | head -60
+sdk: /home/atharva/Applications/android-sdk-35
+version: 1.1.17205650
+launcher_version: 1.0.15498356
+Waiting for index to be ready...
+Knowledge Base zip not found. Downloading...
+Downloading Knowledge Base ...  [###############################################] 100% (  21.3 MB/  21.3 MB) ETA: ----- 
+Knowledge Base zip updated successfully.
+Index created with 5768 items and committed.
+Searching docs for: VpnService foreground service type specialUse
+1. Foreground service types are required
+   URL: kb://android/about/versions/14/changes/fgs-types-required
+   This document details the new requirements for foreground service types in apps targeting Android 14...
+
+2. Develop Android VPN Clients
+   URL: kb://android/develop/connectivity/vpn
+   This document explains how to develop, test, and manage custom VPN client solutions for Android devi...
+
+3. Foreground service types
+   URL: kb://android/develop/background-work/services/fgs/service-types
+   This document outlines the specific foreground service types required for apps targeting Android 14 ...
+
+4. Networking and telephony
+   URL: kb://android/work/dpc/network-telephony
+   This guide details networking and telephony management features for Device Policy Controller (DPC) a...
+
+5. &lt;service>
+   URL: kb://android/guide/topics/manifest/service-element
+   This document describes the '<service>' manifest element, used to declare an application's Service c...
+
+6. Background Execution Limits
+   URL: kb://android/about/versions/oreo/background
+   New background limits for apps that target Android 8.0 or higher....
+
+7. Launch a foreground service
+   URL: kb://android/develop/background-work/services/fgs/launch
+   How to launch a foreground service that's already been declared....
+
+8. Foreground Service Timeout Restrictions on Android 15+
+   URL: kb://android/develop/background-work/services/fgs/timeout
+   This document details the new foreground service timeout restrictions introduced in Android 15 and h...
+
+9. Changes to foreground service types with Android 15
+   URL: kb://android/about/versions/15/changes/foreground-service-types
+   This document outlines the changes and new types introduced for foreground services in Android 15, i...
+
+10. Stop a foreground service
+   URL: kb://android/develop/background-work/services/fgs/stop-fgs
+   How to remove a service from the foreground while leaving it running....
+> build · subq-savant-1.4-free
+[0m$ [0mandroid docs fetch kb://android/develop/connectivity/vpn 2>&1 | grep -i -B3 -A6 -E "foreground|specialUse|systemExempted" | head -100
+in your app:
+
+- Controls to manually start and stop a connection. [Always-on VPN](https://developer.android.com/develop/connectivity/vpn#always-on) can connect when needed, but let people configure the connection the first time they use your VPN.
+- A non-dismissible notification when the service is active. The notification can show the connection status or provide more information---such as network stats. Tapping the notification brings your app to the foreground. Remove the notification after the service becomes inactive.
+
+## VPN service
+
+Your app connects the system networking for a user (or a [work
+profile](https://developer.android.com/work/managed-profiles)) to a VPN gateway. Each user (or work profile) can run a
+different VPN app. You create a VPN service that the system uses to start and
+--
+The system starts your service in the background by calling
+[`onStartCommand()`](https://developer.android.com/reference/android/app/Service#onStartCommand(android.content.Intent,%20int,%20int)). However, Android places restrictions on
+background apps in version 8.0 (API level 26) or higher. If you support these
+API levels, you need to transition your service to the foreground by calling
+[`Service.startForeground()`](https://developer.android.com/reference/android/app/Service#startForeground(int,%20android.app.Notification)). For more information, see
+[Running a service in the foreground](https://developer.android.com/develop/background-work/services/fgs).
+
+#### Stopping a service
+
+A person using the device can stop your service by using your app's UI. Stop the
+service instead of only closing the connection. The system also stops an active
+connection when the person using the device does the following in the VPN screen
+> build · subq-savant-1.4-free
+[0m$ [0mandroid docs fetch kb://android/develop/background-work/services/fgs/service-types 2>&1 | grep -i -B4 -A10 -E "vpn|systemExempted|specialUse" | head -120
+### Special use
+
+Foreground service type to declare in manifest under
+`android:foregroundServiceType`
+:   `specialUse`
+
+Permission to declare in your manifest
+:   [`FOREGROUND_SERVICE_SPECIAL_USE`](https://developer.android.com/reference/android/Manifest.permission#FOREGROUND_SERVICE_SPECIAL_USE)
+
+Constant to pass to `startForeground()`
+:   [`FOREGROUND_SERVICE_TYPE_SPECIAL_USE`](https://developer.android.com/reference/android/content/pm/ServiceInfo#FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+
+Runtime prerequisites
+:   None
+
+--
+    manifest. To do so, they specify the `<property>` element within the
+    [`<service>`](https://developer.android.com/guide/topics/manifest/service-element) element. These values and corresponding use cases are
+    reviewed when you submit your app in the Google Play Console. The use
+    cases you provide are free-form, and you should make sure to provide enough
+    information to let the reviewer see why you need to use the `specialUse`
+    type.
+
+    ```xml
+    <service android:name="fooService" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="explanation_for_special_use"/>
+    </service>
+    ```
+
+### System exempted
+
+Foreground service type to declare in manifest under
+`android:foregroundServiceType`
+:   `systemExempted`
+
+Permission to declare in your manifest
+:   [`FOREGROUND_SERVICE_SYSTEM_EXEMPTED`](https://developer.android.com/reference/android/Manifest.permission#FOREGROUND_SERVICE_SYSTEM_EXEMPTED)
+
+Constant to pass to `startForeground()`
+:   [`FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED`](https://developer.android.com/reference/android/content/pm/ServiceInfo#FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
+
+Runtime prerequisites
+:   None
+
+--
+- App is a [Profiler Owner](https://source.android.com/devices/tech/admin/managed-profiles)
+- Safety Apps that have the [`ROLE_EMERGENCY`](https://developer.android.com/reference/android/app/role/RoleManager#ROLE_EMERGENCY) role
+- [Device Admin](https://developer.android.com/work/device-admin) apps
+- Apps holding [`SCHEDULE_EXACT_ALARM`](https://developer.android.com/reference/android/Manifest.permission#SCHEDULE_EXACT_ALARM) or [`USE_EXACT_ALARM`](https://developer.android.com/reference/android/Manifest.permission#USE_EXACT_ALARM) permission
+- VPN apps (configured using **Settings \> Network \& Internet \> VPN**)
+
+  Otherwise, declaring this type causes the system to throw a
+  `ForegroundServiceTypeNotAllowedException`.
+
+## Google Play policy enforcement for using foreground service types
+
+If your app targets Android 14 or higher, you'll need to declare your app's
+foreground service types in the Play Console's app content page (**Policy \>
+App content** ). For more information on how to declare your foreground
+service types in Play Console, see [Understanding foreground service and
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/Checksums.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/upstream/DnsResponseCache.kt 
+[0m→ [0mRead app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt 
+> build · subq-savant-1.4-free
+[0m$ [0mandroid docs search "BOOT_COMPLETED receiver exported" 2>&1 | head -30
+Waiting for index to be ready...
+Searching docs for: BOOT_COMPLETED receiver exported
+1. Changes to foreground service types with Android 15
+   URL: kb://android/about/versions/15/changes/foreground-service-types
+   This document outlines the changes and new types introduced for foreground services in Android 15, i...
+
+2. receiver manifest element
+   URL: kb://android/guide/topics/manifest/receiver-element
+   The <receiver> element in the Android manifest declares a broadcast receiver, a BroadcastReceiver su...
+
+3. Support Direct Boot mode
+   URL: kb://android/privacy-and-security/direct-boot
+   This document explains Android's Direct Boot mode, which allows apps to run before a user unlocks th...
+
+4. Insecure Broadcast Receiver
+   URL: kb://android/privacy-and-security/risks/insecure-broadcast-receiver
+   This document explains the vulnerability of improperly implemented broadcast receivers in Android ap...
+
+5. Foreground service types
+   URL: kb://android/develop/background-work/services/fgs/service-types
+   This document outlines the specific foreground service types required for apps targeting Android 14 ...
+
+6. Restrictions on starting foreground services from the background
+   URL: kb://android/develop/background-work/services/fgs/restrictions-bg-start
+   This document outlines the restrictions on starting foreground services from the background in Andro...
+
+7. Recommendations in Android N and earlier
+   URL: kb://android/training/tv/discovery/recommendations-row
+   This document guides developers on how to create and provide content recommendations for the Android...
+> build · subq-savant-1.4-free
+[0m$ [0mandroid docs fetch kb://android/guide/topics/manifest/receiver-element 2>&1 | grep -i -B3 -A8 "exported" | head -80
+```xml
+    <receiver android:directBootAware=["true" | "false"]
+              android:enabled=["true" | "false"]
+              android:exported=["true" | "false"]
+              android:icon="drawable resource"
+              android:intentMatchingFlags=["none" | "enforceIntentFilter" | "allowNullAction"]
+              android:label="string resource"
+              android:name="string"
+              android:permission="string"
+              android:process="string" >
+        ...
+    </receiver>
+--
+    description.
+
+
+    If this receiver handles non-system broadcasts, specify a value for `android:exported`.
+    Set this value to `"true"` if you want your receiver to be able to
+    receiver broadcasts from other applications or `"false"` if you only
+    want your receiver to be able to receive broadcasts from your own app.
+
+
+    You don't have to remove the `android:permission` attribute if you
+    already declared it.
+
+--
+        the broadcast receiver to be enabled. If either is `"false"`, it's
+        disabled and can't be instantiated.
+
+    `android:exported`
+    :   Whether the broadcast receiver can receive messages from non-system sources
+        outside its application. It's `"true"` if it can, and `"false"`
+        if not. If `"false"`, the only messages the broadcast receiver
+        receives are those sent by the system, components of the same application, or applications
+        with the same user ID.
+
+
+        If unspecified, the default value depends on whether the broadcast receiver contains intent
+--
+        the `<manifest>` element.
+
+        Once you publish your application, [don't
+        change this name](http://android-developers.blogspot.com/2011/06/things-that-cannot-change.html), unless you set `android:exported="false"`.
+
+
+        There is no default. The name must be specified.
+
+    `android:permission`
+    :   The name of a permission that broadcasters need in order to send a
+        message to the broadcast receiver.
+        If this attribute isn't set, the permission set by the
+> build · subq-savant-1.4-free
+[0m$ [0mandroid docs search "LinkProperties isPrivateDnsActive Private DNS" 2>&1 | head -30
+Waiting for index to be ready...
+Searching docs for: LinkProperties isPrivateDnsActive Private DNS
+1. Reading network state
+   URL: kb://android/develop/connectivity/network-ops/reading-network-state
+   This document explains how Android applications can monitor and respond to dynamic changes in networ...
+
+2. Configure Private Google Access in Firestore with MongoDB compatibility
+   URL: kb://firebase/docs/firestore/enterprise/configure-private-google-access
+   Configure {{private_access_name}} for {{product_name}}, including network requirements, DNS, routing...
+
+3. Insecure DNS Setup
+   URL: kb://android/privacy-and-security/risks/bad-dns
+   This document discusses the security risks associated with insecure DNS configurations in Android ap...
+
+4. Updates to non-SDK interface restrictions in Android 10
+   URL: kb://android/about/versions/10/non-sdk-q
+   This document details the restrictions on non-SDK interfaces in Android 10 (API level 29), explainin...
+
+5. Configure emulator DNS settings
+   URL: kb://android/studio/run/emulator-networking-dns
+   Learn how to configure emulator DNS settings....
+
+6. Behavior changes: all apps
+   URL: kb://android/about/versions/10/behavior-changes-all
+   This document outlines changes in Android 10 that affect all apps running on the platform, regardles...
+
+7. Logging network activity
+   URL: kb://android/work/dpc/logging
+   This document details how a Device Policy Controller (DPC) can log network activity, including TCP c...
+> build · subq-savant-1.4-free
+[0m$ [0mjavap -classpath "$ANDROID_HOME/platforms/android-35/android.jar" android.net.LinkProperties 2>&1 | grep -i -E "privateDns|dns" 
+public void setDnsServers(java.util.Collection<java.net.InetAddress>);
+  public java.util.List<java.net.InetAddress> getDnsServers();
+  public boolean isPrivateDnsActive();
+  public java.lang.String getPrivateDnsServerName();
+> build · subq-savant-1.4-free
+Now I'll implement M4. Starting with the shared low-level pieces (TCP checksum + error responses), then the pure-Kotlin VPN engine.
+[0m← [0mEdit app/src/main/java/com/adshield/app/dns/Checksums.kt
+Index: app/src/main/java/com/adshield/app/dns/Checksums.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/dns/Checksums.kt
++++ app/src/main/java/com/adshield/app/dns/Checksums.kt
+@@ -41,47 +41,90 @@
+         destinationAddress: ByteArray,
+         udpPacket: ByteArray,
+         offset: Int = 0,
+         length: Int = udpPacket.size - offset,
++    ): Int = transportChecksum(
++        version = version,
++        protocolNumber = TransportProtocol.UDP.ipNumber,
++        sourceAddress = sourceAddress,
++        destinationAddress = destinationAddress,
++        packet = udpPacket,
++        offset = offset,
++        length = length,
++    )
++
++    /** TCP checksum over the pseudo-header and [length] bytes of [tcpPacket]. */
++    fun tcpChecksum(
++        version: IpVersion,
++        sourceAddress: ByteArray,
++        destinationAddress: ByteArray,
++        tcpPacket: ByteArray,
++        offset: Int = 0,
++        length: Int = tcpPacket.size - offset,
++    ): Int = transportChecksum(
++        version = version,
++        protocolNumber = TransportProtocol.TCP.ipNumber,
++        sourceAddress = sourceAddress,
++        destinationAddress = destinationAddress,
++        packet = tcpPacket,
++        offset = offset,
++        length = length,
++    )
++
++    private fun transportChecksum(
++        version: IpVersion,
++        protocolNumber: Int,
++        sourceAddress: ByteArray,
++        destinationAddress: ByteArray,
++        packet: ByteArray,
++        offset: Int,
++        length: Int,
+     ): Int {
+-        val pseudoHeader = pseudoHeader(version, sourceAddress, destinationAddress, length)
++        val pseudoHeader = pseudoHeader(
++            version = version,
++            protocolNumber = protocolNumber,
++            sourceAddress = sourceAddress,
++            destinationAddress = destinationAddress,
++            transportLength = length,
++        )
+         var sum = 0
+         var index = 0
+         while (index + 1 < pseudoHeader.size) {
+             sum += ((pseudoHeader[index].toInt() and 0xFF) shl 8) or
+                 (pseudoHeader[index + 1].toInt() and 0xFF)
+             index += 2
+         }
+-        return internetChecksum(udpPacket, offset, length, sum)
++        return internetChecksum(packet, offset, length, sum)
+     }
+ 
+     private fun pseudoHeader(
+         version: IpVersion,
++        protocolNumber: Int,
+         sourceAddress: ByteArray,
+         destinationAddress: ByteArray,
+-        udpLength: Int,
++        transportLength: Int,
+     ): ByteArray {
+         val addressSize = when (version) {
+             IpVersion.IPV4 -> 4
+             IpVersion.IPV6 -> 16
+         }
+         require(sourceAddress.size == addressSize) { "Bad source address size" }
+         require(destinationAddress.size == addressSize) { "Bad destination address size" }
+-        require(udpLength in 0..0xFFFF) { "UDP length does not fit the pseudo-header" }
++        require(transportLength in 0..0xFFFF) { "Transport length does not fit the pseudo-header" }
+ 
+         val header = ByteArray(if (version == IpVersion.IPV4) 12 else 40)
+         sourceAddress.copyInto(header, 0)
+         destinationAddress.copyInto(header, addressSize)
+         if (version == IpVersion.IPV4) {
+-            header[9] = TransportProtocol.UDP.ipNumber.toByte()
+-            header[10] = (udpLength ushr 8).toByte()
+-            header[11] = udpLength.toByte()
++            header[9] = protocolNumber.toByte()
++            header[10] = (transportLength ushr 8).toByte()
++            header[11] = transportLength.toByte()
+         } else {
+-            header[32] = (udpLength ushr 24).toByte()
+-            header[33] = (udpLength ushr 16).toByte()
+-            header[34] = (udpLength ushr 8).toByte()
+-            header[35] = udpLength.toByte()
+-            header[39] = TransportProtocol.UDP.ipNumber.toByte()
++            header[32] = (transportLength ushr 24).toByte()
++            header[33] = (transportLength ushr 16).toByte()
++            header[34] = (transportLength ushr 8).toByte()
++            header[35] = transportLength.toByte()
++            header[39] = protocolNumber.toByte()
+         }
+         return header
+     }
+ }
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+Index: app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
++++ app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+@@ -35,9 +35,28 @@
+             DnsFlags.RCODE_NXDOMAIN
+         } else {
+             DnsFlags.RCODE_NOERROR
+         }
++        return buildResponse(query, rcode, answerData, ttlSeconds)
++    }
+ 
++    /**
++     * Empty answer carrying [rcode] (SERVFAIL by default).
++     *
++     * Used when every upstream resolver failed: the client gets an immediate,
++     * valid error instead of a silently dropped packet and a long timeout.
++     */
++    fun synthesizeError(
++        query: DnsQuery,
++        rcode: Int = DnsFlags.RCODE_SERVFAIL,
++    ): ByteArray = buildResponse(query.question, rcode and DnsFlags.RCODE_MASK, answerData = null)
++
++    private fun buildResponse(
++        question: DnsQuestion,
++        rcode: Int,
++        answerData: ByteArray?,
++        ttlSeconds: Int = DEFAULT_TTL_SECONDS,
++    ): ByteArray {
+         val encodedName = encodeName(question.labels)
+         val answerSize = if (answerData == null) 0 else 2 + 2 + 2 + 4 + 2 + answerData.size
+         val response = ByteArray(DnsMessageParser.HEADER_SIZE + encodedName.size + 4 + answerSize)
+ 
+
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt [90m[limit=110][0m
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+Index: app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
++++ app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+@@ -47,16 +47,17 @@
+      */
+     fun synthesizeError(
+         query: DnsQuery,
+         rcode: Int = DnsFlags.RCODE_SERVFAIL,
+-    ): ByteArray = buildResponse(query.question, rcode and DnsFlags.RCODE_MASK, answerData = null)
++    ): ByteArray = buildResponse(query, rcode and DnsFlags.RCODE_MASK, answerData = null)
+ 
+     private fun buildResponse(
+-        question: DnsQuestion,
++        query: DnsQuery,
+         rcode: Int,
+         answerData: ByteArray?,
+         ttlSeconds: Int = DEFAULT_TTL_SECONDS,
+     ): ByteArray {
++        val question = query.question
+         val encodedName = encodeName(question.labels)
+         val answerSize = if (answerData == null) 0 else 2 + 2 + 2 + 4 + 2 + answerData.size
+         val response = ByteArray(DnsMessageParser.HEADER_SIZE + encodedName.size + 4 + answerSize)
+ 
+
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/VpnTunConfig.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/VpnTunConfig.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/DnsQueryProcessor.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/DnsQueryProcessor.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/IpTcpResponseBuilder.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/IpTcpResponseBuilder.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+> build · subq-savant-1.4-free
+[0m$ [0mhead -40 app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt; grep -rn "runTest\|runBlocking" app/src/test/java | head
+package com.adshield.app.upstream
+
+import java.io.IOException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpstreamDnsClientTest {
+
+    private val query = UpstreamTestData.query()
+
+    private fun goodResponse(query: ByteArray, ttl: Long = 300): ByteArray =
+        UpstreamTestData.response(query, answers = listOf(UpstreamTestData.aRecord(ttl = ttl)))
+
+    private class FakeUpstream(
+        override val label: String,
+        private val handler: suspend (ByteArray) -> ByteArray,
+    ) : DnsUpstream {
+        var calls = 0
+
+        override suspend fun exchange(query: ByteArray): ByteArray {
+            calls++
+            return handler(query)
+        }
+    }
+
+    @Test
+    fun `uses the primary upstream on success`() = runBlocking {
+        val primary = FakeUpstream("primary") { goodResponse(it) }
+        val secondary = FakeUpstream("secondary") { goodResponse(it) }
+
+        val result = UpstreamDnsClient(listOf(primary, secondary)).resolve(query)
+
+        assertTrue(result is UpstreamResolution.Success)
+        assertEquals("primary", (result as UpstreamResolution.Success).source)
+        assertEquals(0, secondary.calls)
+    }
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:5:import kotlinx.coroutines.runBlocking
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:31:    fun `uses the primary upstream on success`() = runBlocking {
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:43:    fun `falls back to the secondary when the primary errors`() = runBlocking {
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:55:    fun `falls back after a timeout`() = runBlocking {
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:69:    fun `all upstreams failing returns failure with every attempted source`() = runBlocking {
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:82:    fun `rejects a response with a mismatched transaction id`() = runBlocking {
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:93:    fun `serves the second identical query from cache`() = runBlocking {
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:106:    fun `does not cache a zero-ttl response`() = runBlocking {
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:124:    fun `five consecutive failures trip the watchdog and a success resets it`() = runBlocking {
+app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt:142:    fun `factory chain uses the primary DoH endpoint first`() = runBlocking {
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/DnsTunEngine.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/DnsTunEngine.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/vpn/VpnTestData.kt
+Created file successfully: app/src/test/java/com/adshield/app/vpn/VpnTestData.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/vpn/VpnTunConfigTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/vpn/VpnTunConfigTest.kt
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/VpnTunConfig.kt
+Index: app/src/main/java/com/adshield/app/vpn/VpnTunConfig.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/VpnTunConfig.kt
++++ app/src/main/java/com/adshield/app/vpn/VpnTunConfig.kt
+@@ -19,9 +19,10 @@
+     val isIpv6: Boolean get() = address.contains(':')
+ 
+     val isFullTunnel: Boolean get() = prefixLength == 0
+ 
+-    private val maxPrefixLength: Int get() = if (isIpv6) 128 else 32
++    private val maxPrefixLength: Int
++        get() = if (isIpv6) 128 else 32
+ 
+     override fun toString(): String = "$address/$prefixLength"
+ }
+ 
+
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+Index: app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
++++ app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+@@ -55,9 +55,9 @@
+         assertEquals(4, status.totalQueries)
+ 
+         holder.resetCounters()
+         assertEquals(0, holder.status.value.totalQueries)
+-        assertEquals(2, holder.status.value.blockedQueries.let { 0 }) // keep compiler honest about reset
++        assertEquals(0, holder.status.value.blockedQueries)
+     }
+ 
+     @Test
+     fun `watchdog state is mirrored for the dashboard`() {
+
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/vpn/DnsQueryProcessorTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/vpn/DnsQueryProcessorTest.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/vpn/IpTcpResponseBuilderTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/vpn/IpTcpResponseBuilderTest.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/vpn/DnsTcpSessionManagerTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/vpn/DnsTcpSessionManagerTest.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt
+> build · subq-savant-1.4-free
+[0m$ [0m./gradlew testDebugUnitTest --no-daemon 2>&1 | tail -50
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugJavaRes
+
+> Task :app:compileDebugUnitTestKotlin
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt:115:13 Argument type mismatch: actual type is 'ByteArray', but 'UpstreamResolution' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt:115:13 Type mismatch: inferred type is 'ByteArray', but 'UpstreamResolution' was expected.
+
+> Task :app:compileDebugUnitTestKotlin FAILED
+
+[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugUnitTestKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 33s
+22 actionable tasks: 5 executed, 17 up-to-date
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt [90m[offset=105, limit=20][0m
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt
+Index: app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt
++++ app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt
+@@ -111,9 +111,12 @@
+             sequenceNumber = 1001,
+             acknowledgmentNumber = synAckParsed.tcpSequenceNumber + 1,
+         )
+         val result = tunEngine.handle(data) { raw ->
+-            DnsResponseSynthesizer.synthesize(DnsMessageParser.parse(raw)!!)
++            UpstreamResolution.Success(
++                DnsResponseSynthesizer.synthesize(DnsMessageParser.parse(raw)!!),
++                source = "fake",
++            )
+         }
+ 
+         assertEquals(1, result.outcomes.size)
+         assertTrue(result.outcomes.single() is QueryOutcome.Blocked)
+
+> build · subq-savant-1.4-free
+[0m$ [0m./gradlew testDebugUnitTest --no-daemon 2>&1 | tail -40
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+
+[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 33s
+24 actionable tasks: 3 executed, 21 up-to-date
+> build · subq-savant-1.4-free
+[0m$ [0mpython3 - <<'PY'
+import glob, xml.etree.ElementTree as ET
+total=fail=err=skip=0
+per={}
+for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+    t=ET.parse(f).getroot()
+    n=int(t.get('tests')); total+=n
+    fail+=int(t.get('failures')); err+=int(t.get('errors')); skip+=int(t.get('skipped'))
+    per[t.get('name').split('.')[-1]]=n
+print(total, fail, err, skip)
+for k,v in sorted(per.items()): print(k,v)
+PY
+168 0 0 0
+BundledBlocklistTest 3
+ChecksumsTest 6
+ConnectivityWatchdogTest 8
+DnsMessageParserTest 12
+DnsQueryProcessorTest 12
+DnsResponseCacheTest 10
+DnsResponseMetaTest 6
+DnsResponseSynthesizerTest 7
+DnsTcpFramingTest 4
+DnsTcpSessionManagerTest 12
+DnsTunEngineTest 7
+DnsTunPacketParserTest 6
+DohPresetTest 3
+DomainFilterEngineTest 11
+FilterRuleParserTest 5
+IpPacketParserTest 11
+IpTcpResponseBuilderTest 7
+IpUdpResponseBuilderTest 4
+OkHttpDohTransportTest 3
+SafeAllowlistTest 4
+UdpDnsUpstreamTest 4
+UpstreamDnsClientTest 11
+VpnStatusHolderTest 6
+VpnTunConfigTest 6
+> build · subq-savant-1.4-free
+[0m$ [0mandroid docs fetch kb://android/develop/connectivity/vpn 2>&1 | grep -n -B6 -A18 "BIND_VPN_SERVICE" | head -80
+73-### Add a service
+74-
+75-To add a VPN service to your app, create an Android service inheriting from
+76-[`VpnService`](https://developer.android.com/reference/android/net/VpnService). Declare the VPN [service](https://developer.android.com/guide/topics/manifest/service-element) in your app
+77-manifest file with the following additions:
+78-
+79:- Protect the service with the [`BIND_VPN_SERVICE`](https://developer.android.com/reference/android/Manifest.permission#BIND_VPN_SERVICE) permission so that only the system can bind to your service.
+80-- Advertise the service with the `android.net.VpnService` intent filter so that the system can find your service.
+81-
+82-This example shows how you can declare the service in your app manifest file:
+83-
+84-```xml
+85-<service android:name=".MyVpnService"
+86:         android:permission="android.permission.BIND_VPN_SERVICE">
+87-     <intent-filter>
+88-         <action android:name="android.net.VpnService"/>
+89-     </intent-filter>
+90-</service>
+91-```
+92-
+93-Now that your app declares the service, the system can automatically start
+94-and stop your app's VPN service when needed. For example, the system controls
+95-your service when running [always-on VPN](https://developer.android.com/develop/connectivity/vpn#always-on).
+96-
+97-### Prepare a service
+98-
+99-To prepare the app to become the user's current VPN service, call
+100-[`VpnService.prepare()`](https://developer.android.com/reference/android/net/VpnService#prepare(android.content.Context)). If the person using the device hasn't
+101-already given permission for your app, the method returns an activity intent.
+102-You use this intent to start a system activity that asks for permission. The
+103-system shows a dialog that's similar to other permissions dialogs, such as
+104-camera or contacts access. If your app is already prepared, the method returns
+--
+257-[`SERVICE_META_DATA_SUPPORTS_ALWAYS_ON`](https://developer.android.com/reference/android/net/VpnService#SERVICE_META_DATA_SUPPORTS_ALWAYS_ON)
+258-service metadata to `false`. The following app manifest example shows how to add
+259-the metadata element:
+260-
+261-```xml
+262-<service android:name=".MyVpnService"
+263:         android:permission="android.permission.BIND_VPN_SERVICE">
+264-     <intent-filter>
+265-         <action android:name="android.net.VpnService"/>
+266-     </intent-filter>
+267-     <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+268-             android:value=false/>
+269-</service>
+270-```
+271-
+272-When your app opts out of always-on VPN, the system disables the options UI
+273-controls in Settings.
+274-
+275-## Per-app VPN
+276-
+277-VPN apps can filter which installed apps are allowed to send traffic through the
+278-VPN connection. You can create either an allowed list or a disallowed list, but
+279-not both. If you don't create allowed or disallowed lists, the system sends all
+280-network traffic through the VPN.
+281-
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+Index: app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
++++ app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+@@ -30,8 +30,9 @@
+     val paused: Boolean = false,
+     val pauseReason: PauseReason? = null,
+     val captivePortalActive: Boolean = false,
+     val failOpen: Boolean = false,
++    val privateDnsActive: Boolean = false,
+     val blockedQueries: Long = 0,
+     val allowedQueries: Long = 0,
+     val failedQueries: Long = 0,
+ ) {
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+Index: app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
++++ app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+@@ -69,8 +69,12 @@
+             )
+         }
+     }
+ 
++    fun onPrivateDnsState(active: Boolean) {
++        _status.update { it.copy(privateDnsActive = active) }
++    }
++
+     fun recordBlocked() {
+         _status.update { it.copy(blockedQueries = it.blockedQueries + 1) }
+     }
+ 
+
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/ProtectingSocketFactory.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/ProtectingSocketFactory.kt
+> build · subq-savant-1.4-free
+[0m$ [0mjavap -classpath "$ANDROID_HOME/platforms/android-35/android.jar" 'android.net.VpnService$Builder' | head -40; javap -classpath "$ANDROID_HOME/platforms/android-35/android.jar" android.net.VpnService | grep -E "protect|setUnderlying|prepare"
+Compiled from "VpnService.java"
+public class android.net.VpnService$Builder {
+  final android.net.VpnService this$0;
+  public android.net.VpnService$Builder(android.net.VpnService);
+  public android.net.VpnService$Builder setSession(java.lang.String);
+  public android.net.VpnService$Builder setConfigureIntent(android.app.PendingIntent);
+  public android.net.VpnService$Builder setMtu(int);
+  public android.net.VpnService$Builder setHttpProxy(android.net.ProxyInfo);
+  public android.net.VpnService$Builder addAddress(java.net.InetAddress, int);
+  public android.net.VpnService$Builder addAddress(java.lang.String, int);
+  public android.net.VpnService$Builder addRoute(java.net.InetAddress, int);
+  public android.net.VpnService$Builder addRoute(android.net.IpPrefix);
+  public android.net.VpnService$Builder addRoute(java.lang.String, int);
+  public android.net.VpnService$Builder excludeRoute(android.net.IpPrefix);
+  public android.net.VpnService$Builder addDnsServer(java.net.InetAddress);
+  public android.net.VpnService$Builder addDnsServer(java.lang.String);
+  public android.net.VpnService$Builder addSearchDomain(java.lang.String);
+  public android.net.VpnService$Builder allowFamily(int);
+  public android.net.VpnService$Builder addAllowedApplication(java.lang.String) throws android.content.pm.PackageManager$NameNotFoundException;
+  public android.net.VpnService$Builder addDisallowedApplication(java.lang.String) throws android.content.pm.PackageManager$NameNotFoundException;
+  public android.net.VpnService$Builder allowBypass();
+  public android.net.VpnService$Builder setBlocking(boolean);
+  public android.net.VpnService$Builder setUnderlyingNetworks(android.net.Network[]);
+  public android.net.VpnService$Builder setMetered(boolean);
+  public android.os.ParcelFileDescriptor establish();
+}
+  public static android.content.Intent prepare(android.content.Context);
+  public boolean protect(int);
+  public boolean protect(java.net.Socket);
+  public boolean protect(java.net.DatagramSocket);
+  public boolean setUnderlyingNetworks(android.net.Network[]);
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+> build · subq-savant-1.4-free
+[0m$ [0mjavap -classpath "$ANDROID_HOME/platforms/android-35/android.jar" android.service.quicksettings.TileService | grep -E "startActivity|isLocked|unlock"; javap -classpath "$ANDROID_HOME/platforms/android-35/android.jar" android.service.quicksettings.Tile | head -20
+public final void unlockAndRun(java.lang.Runnable);
+  public final boolean isLocked();
+  public final void startActivityAndCollapse(android.content.Intent);
+  public final void startActivityAndCollapse(android.app.PendingIntent);
+Compiled from "Tile.java"
+public final class android.service.quicksettings.Tile implements android.os.Parcelable {
+  public static final android.os.Parcelable$Creator<android.service.quicksettings.Tile> CREATOR;
+  public static final int STATE_ACTIVE;
+  public static final int STATE_INACTIVE;
+  public static final int STATE_UNAVAILABLE;
+  android.service.quicksettings.Tile();
+  public int getState();
+  public void setState(int);
+  public android.graphics.drawable.Icon getIcon();
+  public void setIcon(android.graphics.drawable.Icon);
+  public java.lang.CharSequence getLabel();
+  public void setLabel(java.lang.CharSequence);
+  public java.lang.CharSequence getSubtitle();
+  public void setSubtitle(java.lang.CharSequence);
+  public java.lang.CharSequence getContentDescription();
+  public java.lang.CharSequence getStateDescription();
+  public void setContentDescription(java.lang.CharSequence);
+  public void setStateDescription(java.lang.CharSequence);
+  public int describeContents();
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/AdShieldTileService.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/AdShieldTileService.kt
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/VpnBootReceiver.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/VpnBootReceiver.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/res/drawable/ic_shield.xml
+Created file successfully: app/src/main/res/drawable/ic_shield.xml
+[0m← [0mWrite app/src/main/res/values/strings.xml
+Wrote file successfully: app/src/main/res/values/strings.xml
+[0m← [0mWrite app/src/main/AndroidManifest.xml
+Wrote file successfully: app/src/main/AndroidManifest.xml
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/MainActivity.kt
+Wrote file successfully: app/src/main/java/com/adshield/app/MainActivity.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/vpn/ProtectingSocketFactoryTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/vpn/ProtectingSocketFactoryTest.kt
+[0m← [0mEdit app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+Index: app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
++++ app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+@@ -70,8 +70,17 @@
+         assertTrue(status.captivePortalActive)
+     }
+ 
+     @Test
++    fun `private dns state is exposed for the warning banner`() {
++        holder.onPrivateDnsState(true)
++        assertTrue(holder.status.value.privateDnsActive)
++
++        holder.onPrivateDnsState(false)
++        assertFalse(holder.status.value.privateDnsActive)
++    }
++
++    @Test
+     fun `counters survive a pause and stop`() {
+         holder.recordBlocked()
+         holder.onPaused(PauseReason.UPSTREAM_FAILURE)
+         holder.onStopped()
+
+> build · subq-savant-1.4-free
+[0m$ [0m./gradlew assembleDebug testDebugUnitTest --no-daemon 2>&1 | grep -E "^e:|^w:.*(vpn|Vpn|MainActivity)|FAILED|BUILD|error:" | head -60
+BUILD SUCCESSFUL in 43s
+> build · subq-savant-1.4-free
+[0m$ [0m./gradlew assembleDebug testDebugUnitTest --no-daemon 2>&1 | grep -E "^w:|^e:" | head -40; python3 - <<'PY'
+import glob, xml.etree.ElementTree as ET
+total=fail=err=0
+for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+    t=ET.parse(f).getroot(); total+=int(t.get('tests')); fail+=int(t.get('failures')); err+=int(t.get('errors'))
+print('tests', total, 'failures', fail, 'errors', err)
+PY
+tests 171 failures 0 errors 0
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+Index: app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
++++ app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+@@ -74,19 +74,25 @@
+                 emptyList()
+             }
+ 
+             flags and IpTcpResponseBuilder.SYN != 0 -> {
+-                val initial = initialSequenceNumber(key) and SEQUENCE_MASK
+-                sessions[key] = Session(
+-                    serverNextSequence = next(initial, 1),
+-                    clientNextSequence = next(sequence, 1),
+-                    lastActivityMillis = clock(),
+-                )
+-                trimToLimit()
++                // A retransmitted SYN reuses the original ISN so the client's
++                // already-sent ACK keeps matching our sequence space.
++                val existing = sessions[key]
++                val initial = existing?.let { it.serverNextSequence - 1 }
++                    ?: (initialSequenceNumber(key) and SEQUENCE_MASK)
++                if (existing == null) {
++                    sessions[key] = Session(
++                        serverNextSequence = next(initial, 1),
++                        clientNextSequence = next(sequence, 1),
++                        lastActivityMillis = clock(),
++                    )
++                    trimToLimit()
++                }
+                 listOfNotNull(
+                     IpTcpResponseBuilder.build(
+                         request = request,
+-                        sequenceNumber = initial,
++                        sequenceNumber = initial and SEQUENCE_MASK,
+                         acknowledgmentNumber = next(sequence, 1),
+                         flags = IpTcpResponseBuilder.SYN or IpTcpResponseBuilder.ACK,
+                     ),
+                 )
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+Index: app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
++++ app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+@@ -156,18 +156,37 @@
+                     respond(message)?.let { framedResponses += DnsTcpFraming.frame(it) }
+                 }
+ 
+                 val responsePayload = concat(framedResponses)
+-                val response = IpTcpResponseBuilder.build(
+-                    request = request,
+-                    sequenceNumber = session.serverNextSequence,
+-                    acknowledgmentNumber = session.clientNextSequence,
+-                    flags = IpTcpResponseBuilder.ACK or
+-                        (if (responsePayload.isNotEmpty()) IpTcpResponseBuilder.PSH else 0),
+-                    payload = responsePayload,
+-                )
++                val maxSegment = maxSegmentPayload(request)
++                val responses = ArrayList<ByteArray>(2)
++                if (responsePayload.isEmpty()) {
++                    responses += IpTcpResponseBuilder.build(
++                        request = request,
++                        sequenceNumber = session.serverNextSequence,
++                        acknowledgmentNumber = session.clientNextSequence,
++                        flags = IpTcpResponseBuilder.ACK,
++                    ) ?: return@withLock emptyList()
++                } else {
++                    // Large TCP DNS answers must be split into MTU-sized
++                    // segments; the TUN would drop an oversized packet.
++                    var offset = 0
++                    while (offset < responsePayload.size) {
++                        val end = minOf(offset + maxSegment, responsePayload.size)
++                        val packet = IpTcpResponseBuilder.build(
++                            request = request,
++                            sequenceNumber = next(session.serverNextSequence, offset),
++                            acknowledgmentNumber = session.clientNextSequence,
++                            flags = IpTcpResponseBuilder.ACK or
++                                (if (end == responsePayload.size) IpTcpResponseBuilder.PSH else 0),
++                            payload = responsePayload.copyOfRange(offset, end),
++                        ) ?: break
++                        responses += packet
++                        offset = end
++                    }
++                }
+                 session.serverNextSequence = next(session.serverNextSequence, responsePayload.size)
+-                listOfNotNull(response)
++                responses
+             }
+         }
+     }
+ 
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+Index: app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
++++ app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+@@ -192,8 +192,17 @@
+ 
+     /** Number of live sessions (for diagnostics and tests). */
+     suspend fun sessionCount(): Int = mutex.withLock { sessions.size }
+ 
++    /** Largest TCP payload that still fits one IP packet on the TUN. */
++    private fun maxSegmentPayload(request: ParsedIpPacket): Int {
++        val headers = when (request.ipVersion) {
++            IpVersion.IPV4 -> IPV4_HEADER_SIZE + TCP_HEADER_SIZE
++            IpVersion.IPV6 -> IPV6_HEADER_SIZE + TCP_HEADER_SIZE
++        }
++        return (VpnTunConfig.MTU - headers).coerceAtLeast(MIN_SEGMENT_PAYLOAD)
++    }
++
+     private fun acknowledge(request: ParsedIpPacket, session: Session): ByteArray? =
+         IpTcpResponseBuilder.build(
+             request = request,
+             sequenceNumber = session.serverNextSequence,
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+Index: app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
++++ app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+@@ -247,6 +247,11 @@
+ 
+         const val SEQUENCE_MASK = 0xFFFF_FFFFL
+         const val HALF_SEQUENCE = 0x8000_0000L
+         const val MODULUS = 0x1_0000_0000L
++
++        private const val IPV4_HEADER_SIZE = 20
++        private const val IPV6_HEADER_SIZE = 40
++        private const val TCP_HEADER_SIZE = 20
++        private const val MIN_SEGMENT_PAYLOAD = 64
+     }
+ }
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/test/java/com/adshield/app/vpn/DnsTcpSessionManagerTest.kt
+Index: app/src/test/java/com/adshield/app/vpn/DnsTcpSessionManagerTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/vpn/DnsTcpSessionManagerTest.kt
++++ app/src/test/java/com/adshield/app/vpn/DnsTcpSessionManagerTest.kt
+@@ -78,8 +78,46 @@
+         assertEquals(1, calls)
+     }
+ 
+     @Test
++    fun `retransmitted SYN reuses the initial sequence number`() = runBlocking {
++        val manager = DnsTcpSessionManager(initialSequenceNumber = { 5000 })
++        val first = IpPacketParser.parse(
++            manager.handle(request(flags = IpTcpResponseBuilder.SYN, sequence = 1000)) {
++                error("no data")
++            }.single(),
++        )!!
++        val second = IpPacketParser.parse(
++            manager.handle(request(flags = IpTcpResponseBuilder.SYN, sequence = 1000)) {
++                error("no data")
++            }.single(),
++        )!!
++
++        assertEquals(first.tcpSequenceNumber, second.tcpSequenceNumber)
++        assertEquals(1, manager.sessionCount())
++    }
++
++    @Test
++    fun `large answers are split into MTU sized TCP segments`() = runBlocking {
++        val manager = DnsTcpSessionManager(initialSequenceNumber = { 5000 })
++        handshake(manager)
++        val largeResponse = ByteArray(3000)
++
++        val packets = manager.handle(
++            request(framedQuery, IpTcpResponseBuilder.ACK, sequence = 1001),
++        ) { largeResponse }
++
++        val parsed = packets.map { IpPacketParser.parse(it)!! }
++        assertEquals(listOf(1460, 1460, 82), parsed.map { it.payload.size })
++        assertEquals(listOf(5001L, 6461L, 7921L), parsed.map { it.tcpSequenceNumber })
++        assertEquals(
++            DnsTcpFraming.frame(largeResponse).toList(),
++            parsed.flatMap { it.payload.toList() },
++        )
++        assertTrue(packets.all { it.size <= 1500 })
++    }
++
++    @Test
+     fun `two pipelined queries get two framed answers`() = runBlocking {
+         val manager = DnsTcpSessionManager()
+         handshake(manager)
+         val payload = DnsTcpFraming.frame(query) + DnsTcpFraming.frame(secondQuery)
+
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/vpn/PrivateDnsDetector.kt
+Created file successfully: app/src/main/java/com/adshield/app/vpn/PrivateDnsDetector.kt
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+Index: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
++++ app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+@@ -116,16 +116,20 @@
+     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+         if (!startForegroundNotification()) return START_NOT_STICKY
+ 
+         when (intent?.action) {
+-            ACTION_STOP -> stopProtection()
++            ACTION_STOP -> {
++                preferences.pausedByUser = false
++                stopProtection()
++                return START_NOT_STICKY
++            }
++
+             ACTION_PAUSE -> {
+                 preferences.pausedByUser = true
+                 pauseProtection(PauseReason.USER)
+             }
+ 
+             ACTION_RESUME -> resumeProtection()
+-            ACTION_START, null -> ensureStarted()
+             else -> ensureStarted()
+         }
+         return START_STICKY
+     }
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+Index: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
++++ app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+@@ -453,16 +453,12 @@
+         networkCallbackRegistered = false
+     }
+ 
+     private fun updatePrivateDnsState(network: Network?) {
+-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+-            statusHolder.onPrivateDnsState(false)
+-            return
+-        }
+-        val manager = connectivityManager ?: getSystemService(ConnectivityManager::class.java) ?: return
+-        val target = network ?: manager.activeNetwork
+-        val active = target != null && manager.getLinkProperties(target)?.isPrivateDnsActive == true
+-        statusHolder.onPrivateDnsState(active)
++        val manager = connectivityManager
++            ?: getSystemService(ConnectivityManager::class.java)
++            ?: return
++        statusHolder.onPrivateDnsState(PrivateDnsDetector.isActive(manager, network))
+     }
+ 
+     // --- notification ------------------------------------------------------
+ 
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/MainActivity.kt
+Index: app/src/main/java/com/adshield/app/MainActivity.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/MainActivity.kt
++++ app/src/main/java/com/adshield/app/MainActivity.kt
+@@ -102,12 +102,10 @@
+         )
+     }
+ 
+     private fun isPrivateDnsActive(): Boolean {
+-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+         val manager = getSystemService(ConnectivityManager::class.java) ?: return false
+-        val network = manager.activeNetwork ?: return false
+-        return manager.getLinkProperties(network)?.isPrivateDnsActive == true
++        return PrivateDnsDetector.isActive(manager)
+     }
+ 
+     private fun requestNotificationPermission() {
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/MainActivity.kt
+Index: app/src/main/java/com/adshield/app/MainActivity.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/MainActivity.kt
++++ app/src/main/java/com/adshield/app/MainActivity.kt
+@@ -33,8 +33,9 @@
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+ import androidx.core.content.ContextCompat
+ import com.adshield.app.vpn.AdShieldVpnService
++import com.adshield.app.vpn.PrivateDnsDetector
+ import com.adshield.app.vpn.VpnPreferences
+ import com.adshield.app.vpn.VpnStatus
+ import com.adshield.app.vpn.VpnStatusRepository
+ 
+
+> build · subq-savant-1.4-free
+[0m$ [0m./gradlew assembleDebug testDebugUnitTest --no-daemon 2>&1 | grep -E "^e:|^w:|FAILED|BUILD" | head -60
+w: file:///home/atharva/Projects/adshield-android/app/src/main/java/com/adshield/app/vpn/PrivateDnsDetector.kt:21:24 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+BUILD SUCCESSFUL in 41s
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/PrivateDnsDetector.kt
+Index: app/src/main/java/com/adshield/app/vpn/PrivateDnsDetector.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/PrivateDnsDetector.kt
++++ app/src/main/java/com/adshield/app/vpn/PrivateDnsDetector.kt
+@@ -14,8 +14,9 @@
+  * reflect the underlying network's Private DNS setting.
+  */
+ object PrivateDnsDetector {
+ 
++    @Suppress("DEPRECATION") // allNetworks has no synchronous replacement
+     fun isActive(manager: ConnectivityManager, network: Network? = null): Boolean {
+         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+         if (network != null && isPrivateDnsActive(manager, network)) return true
+         return manager.allNetworks.any { candidate ->
+
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt [90m[offset=60, limit=140][0m
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt [90m[offset=120, limit=130][0m
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+Index: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
++++ app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+@@ -261,11 +261,9 @@
+         if (descriptor == null) {
+             // Consent was revoked or another VPN is active; the UI can request
+             // permission again. No TUN means normal internet keeps working.
+             Log.w(TAG, "VPN was not established (missing consent or another VPN)")
+-            statusHolder.onStopped()
+-            preferences.protectionRunning = false
+-            updateNotification()
++            stopProtection()
+             return
+         }
+ 
+         tun = descriptor
+
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+Index: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
++++ app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+@@ -278,8 +278,15 @@
+             Log.w(TAG, "setUnderlyingNetworks failed", e)
+         }
+         startReaderThread()
+         updateNotification()
++
++        // A pause or fail-open may have arrived while establish() was running.
++        if (preferences.pausedByUser) {
++            pauseProtection(PauseReason.USER)
++        } else if (watchdog?.state?.value?.failOpen == true) {
++            pauseProtection(PauseReason.UPSTREAM_FAILURE)
++        }
+     }
+ 
+     private fun startReaderThread() {
+         val input = tunInput ?: return
+
+> build · subq-savant-1.4-free
+[0m$ [0m./scripts/verify.sh 2>&1 | tail -60
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebug
+
+[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 34s
+37 actionable tasks: 4 executed, 33 up-to-date
+=== [3/4] Running JVM Unit Tests ===
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.13/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:testDebugUnitTest
+
+[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 25s
+24 actionable tasks: 4 executed, 20 up-to-date
+=== [4/4] Final Artifact & Component Checks ===
+PASS: Milestone checks succeeded.
+> build · subq-savant-1.4-free
+[0m$ [0mpython3 - <<'PY'
+import glob, xml.etree.ElementTree as ET
+total=fail=err=0; per={}
+for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+    t=ET.parse(f).getroot(); n=int(t.get('tests')); total+=n
+    fail+=int(t.get('failures')); err+=int(t.get('errors'))
+    per[t.get('name').split('.')[-1]]=n
+print('total',total,'failures',fail,'errors',err)
+print('vpn:', {k:v for k,v in sorted(per.items()) if k.startswith(('Dns','Vpn','IpTcp','Protecting'))})
+PY
+ls -la app/build/outputs/apk/debug/
+total 173 failures 0 errors 0
+vpn: {'DnsMessageParserTest': 12, 'DnsQueryProcessorTest': 12, 'DnsResponseCacheTest': 10, 'DnsResponseMetaTest': 6, 'DnsResponseSynthesizerTest': 7, 'DnsTcpFramingTest': 4, 'DnsTcpSessionManagerTest': 14, 'DnsTunEngineTest': 7, 'DnsTunPacketParserTest': 6, 'IpTcpResponseBuilderTest': 7, 'ProtectingSocketFactoryTest': 2, 'VpnStatusHolderTest': 7, 'VpnTunConfigTest': 6}
+total 16524
+drwxrwxr-x 2 atharva atharva     4096 Dec 20 08:38 .
+drwxrwxr-x 3 atharva atharva     4096 Dec 20 08:38 ..
+-rw-rw-r-- 1 atharva atharva 16903636 Dec 20 10:05 app-debug.apk
+-rw-rw-r-- 1 atharva atharva      398 Dec 20 10:05 output-metadata.json
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+Index: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
++++ app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+@@ -290,26 +290,36 @@
+ 
+     private fun startReaderThread() {
+         val input = tunInput ?: return
+         val thread = Thread({
+-            val buffer = ByteArray(VpnTunConfig.MAX_PACKET_SIZE)
+-            while (running.get()) {
+-                val length = try {
+-                    input.read(buffer)
+-                } catch (e: IOException) {
+-                    break
+-                }
+-                if (length <= 0) continue
+-                val packet = buffer.copyOf(length)
+-                scope.launch {
+-                    try {
+-                        inFlight.withPermit { handlePacket(packet) }
+-                    } catch (e: CancellationException) {
+-                        throw e
+-                    } catch (e: Exception) {
+-                        Log.w(TAG, "Dropping packet after handler failure", e)
++            try {
++                val buffer = ByteArray(VpnTunConfig.MAX_PACKET_SIZE)
++                while (running.get()) {
++                    val length = try {
++                        input.read(buffer)
++                    } catch (e: IOException) {
++                        break
+                     }
++                    if (length <= 0) continue
++                    val packet = buffer.copyOf(length)
++                    scope.launch {
++                        try {
++                            inFlight.withPermit { handlePacket(packet) }
++                        } catch (e: CancellationException) {
++                            throw e
++                        } catch (e: Exception) {
++                            Log.w(TAG, "Dropping packet after handler failure", e)
++                        }
++                    }
+                 }
++            } finally {
++                // If the reader dies while protection is supposed to be on,
++                // tear the TUN down so the system DNS takes over (fail open)
++                // instead of blackholing every lookup.
++                if (running.get()) {
++                    Log.w(TAG, "TUN reader stopped unexpectedly; failing open")
++                    scope.launch { pauseProtection(PauseReason.UPSTREAM_FAILURE) }
++                }
+             }
+         }, "adshield-tun-reader").apply {
+             isDaemon = true
+             start()
+
+> build · subq-savant-1.4-free
+[0m$ [0m./scripts/verify.sh 2>&1 | grep -E "===|FAIL|PASS|BUILD|tests" 
+=== [1/4] Checking Anti-Brick & Privacy Static Invariants ===
+=== [2/4] Building Debug APK ===
+BUILD SUCCESSFUL in 45s
+=== [3/4] Running JVM Unit Tests ===
+BUILD SUCCESSFUL in 25s
+=== [4/4] Final Artifact & Component Checks ===
+PASS: Milestone checks succeeded.
+> build · subq-savant-1.4-free
+All checks pass. Now updating `STATE.md` with the M4 work.
+[0m← [0mWrite STATE.md
+Wrote file successfully: STATE.md
+> build · subq-savant-1.4-free
+[0m$ [0mgit status --short; echo ---; git diff --stat | tail -30
+M .loop-logs/beat_03.log
+ M STATE.md
+ M app/src/main/AndroidManifest.xml
+ M app/src/main/java/com/adshield/app/MainActivity.kt
+ M app/src/main/java/com/adshield/app/dns/Checksums.kt
+ M app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+ M app/src/main/res/values/strings.xml
+?? app/src/main/java/com/adshield/app/vpn/
+?? app/src/main/res/drawable/
+?? app/src/test/java/com/adshield/app/vpn/
+---
+ .loop-logs/beat_03.log                             | 1828 ++++++++++++++++++++
+ STATE.md                                           |  174 +-
+ app/src/main/AndroidManifest.xml                   |   35 +
+ app/src/main/java/com/adshield/app/MainActivity.kt |  177 +-
+ .../main/java/com/adshield/app/dns/Checksums.kt    |   67 +-
+ .../com/adshield/app/dns/DnsResponseSynthesizer.kt |   20 +
+ app/src/main/res/values/strings.xml                |   25 +
+ 7 files changed, 2221 insertions(+), 105 deletions(-)
+> build · subq-savant-1.4-free
+M4 is complete and verified.
+
+## What I built
+
+**`AdShieldVpnService`** (`app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt`)
+- Foreground service with a low-priority ongoing notification and Pause/Resume action
+- Strictly DNS-only TUN: local `10.111.222.2/32` + `fd00:111:222::2/128`, DNS servers `10.111.222.1` / `fd00:111:222::1`, and **only** host routes to those resolvers
+- `addDisallowedApplication(packageName)` for self plus user-bypassed apps; upstream UDP and OkHttp/DoH sockets are both protected
+- Wi-Fi ↔ cellular handoff handling (cache clear, connection-pool eviction, underlying-network refresh)
+- Anti-brick behavior: watchdog trips fail-open after 5 upstream failures and tears the TUN down so system DNS resumes; captive portals bypass filtering until validated; unexpected reader death also fails open
+
+**Pure-Kotlin, JVM-tested engine**
+- `DnsQueryProcessor` (block / forward / SERVFAIL), `DnsTunEngine` (UDP + TCP), `DnsTcpSessionManager` (SYN-ACK, ISN reuse, retransmission trimming, FIN/RST, LRU eviction, MTU segmentation), `IpTcpResponseBuilder` (IPv4/IPv6 TCP with checksums), `VpnTunConfig`, `VpnStatusHolder`, `PrivateDnsDetector`, `VpnPreferences`
+- Extended `Checksums` with `tcpChecksum` and `DnsResponseSynthesizer` with `synthesizeError`
+
+**Lifecycle & UI entry points**: Quick Settings tile, opt-in boot receiver, and a minimal dashboard with the VPN consent flow, boot switch, Private DNS warning banner, captive-portal banner, and live counters.
+
+## Verification
+
+`./scripts/verify.sh` → **PASS**
+- Static invariants: no full-tunnel routes, self-exclusion present
+- Debug APK built
+- **173 JVM tests, 0 failures** (55 new M4 tests)
+
+`STATE.md` now records M4 as complete, with M5 (Compose UI, query log, per-app bypass, filter updater) as the next milestone. `STATUS` stays `IN_PROGRESS` until M6 passes `./scripts/verify.sh --final`.

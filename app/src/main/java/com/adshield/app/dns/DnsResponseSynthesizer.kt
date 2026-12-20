@@ -36,7 +36,27 @@ object DnsResponseSynthesizer {
         } else {
             DnsFlags.RCODE_NOERROR
         }
+        return buildResponse(query, rcode, answerData, ttlSeconds)
+    }
 
+    /**
+     * Empty answer carrying [rcode] (SERVFAIL by default).
+     *
+     * Used when every upstream resolver failed: the client gets an immediate,
+     * valid error instead of a silently dropped packet and a long timeout.
+     */
+    fun synthesizeError(
+        query: DnsQuery,
+        rcode: Int = DnsFlags.RCODE_SERVFAIL,
+    ): ByteArray = buildResponse(query, rcode and DnsFlags.RCODE_MASK, answerData = null)
+
+    private fun buildResponse(
+        query: DnsQuery,
+        rcode: Int,
+        answerData: ByteArray?,
+        ttlSeconds: Int = DEFAULT_TTL_SECONDS,
+    ): ByteArray {
+        val question = query.question
         val encodedName = encodeName(question.labels)
         val answerSize = if (answerData == null) 0 else 2 + 2 + 2 + 4 + 2 + answerData.size
         val response = ByteArray(DnsMessageParser.HEADER_SIZE + encodedName.size + 4 + answerSize)
