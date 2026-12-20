@@ -7,10 +7,10 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** Bottom-navigation destinations. */
+/** Bottom-navigation destinations: status · logs · apps · lists. */
 enum class AppTab(val label: String, val icon: ImageVector) {
-    DASHBOARD("Dashboard", Icons.Filled.Home),
-    LOGS("Logs", Icons.Filled.Search),
-    APPS("Apps", Icons.Filled.Menu),
-    LISTS("Lists", Icons.AutoMirrored.Filled.List),
+    STATUS("status", Icons.Filled.Home),
+    LOGS("logs", Icons.Filled.Search),
+    APPS("apps", Icons.Filled.Menu),
+    LISTS("lists", Icons.AutoMirrored.Filled.List),
 }

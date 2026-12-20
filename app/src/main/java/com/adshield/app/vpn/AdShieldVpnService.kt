@@ -581,12 +581,12 @@ class AdShieldVpnService : VpnService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_shield)
+            .setSmallIcon(R.drawable.ic_nullroute)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(notificationText(status))
             .setContentIntent(contentIntent)
             .addAction(
-                R.drawable.ic_shield,
+                R.drawable.ic_nullroute,
                 getString(if (status.paused) R.string.action_resume else R.string.action_pause),
                 toggleIntent,
             )
@@ -616,7 +616,7 @@ class AdShieldVpnService : VpnService() {
         const val ACTION_RESUME = "com.adshield.app.action.RESUME"
         const val ACTION_RESTART = "com.adshield.app.action.RESTART"
 
-        const val CHANNEL_ID = "adshield_vpn"
+        const val CHANNEL_ID = "nullroute_vpn"
         const val NOTIFICATION_ID = 1001
 
         private const val MAX_IN_FLIGHT_QUERIES = 64

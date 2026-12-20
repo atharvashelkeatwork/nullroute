@@ -35,7 +35,7 @@ data class VpnAddress(val address: String, val prefixLength: Int) {
  */
 object VpnTunConfig {
 
-    const val SESSION_NAME = "AdShield"
+    const val SESSION_NAME = "nullroute"
 
     /** Largest packet the service reads from the TUN. */
     const val MTU = 1500

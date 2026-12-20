@@ -1,5 +1,7 @@
 package com.adshield.app.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -29,7 +32,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.adshield.app.apps.AppIconLoader
 import com.adshield.app.apps.AppListFilter
 import com.adshield.app.apps.InstalledApp
 import com.adshield.app.apps.InstalledAppsRepository
@@ -44,6 +51,9 @@ fun AppsScreen(
     var loading by remember { mutableStateOf(true) }
     var search by rememberSaveable { mutableStateOf("") }
     var refreshKey by remember { mutableIntStateOf(0) }
+    val haptics = rememberHaptics()
+    val context = LocalContext.current
+    val iconLoader = remember(context) { AppIconLoader(context) }
 
     LaunchedEffect(refreshKey) {
         loading = true
@@ -96,17 +106,23 @@ fun AppsScreen(
         } else {
             Text(
                 text = "${filtered.size} apps · ${bypassedPackages.size} bypassed",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall.tnum(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LazyColumn(modifier = Modifier.weight(1f)) {
-                items(filtered, key = { it.packageName }) { app ->
+                items(
+                    items = filtered,
+                    key = { it.packageName },
+                    contentType = { "app-row" },
+                ) { app ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        AppIcon(loader = iconLoader, packageName = app.packageName)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = app.label, style = MaterialTheme.typography.bodyLarge)
                             Text(
@@ -117,12 +133,44 @@ fun AppsScreen(
                         }
                         Switch(
                             checked = app.packageName in bypassedPackages,
-                            onCheckedChange = { onBypassChanged(app.packageName, it) },
+                            onCheckedChange = { checked ->
+                                if (checked) haptics.toggleOn() else haptics.toggleOff()
+                                onBypassChanged(app.packageName, checked)
+                            },
                         )
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
             }
+        }
+    }
+}
+
+/**
+ * Icons are fetched asynchronously from the [AppIconLoader] cache; nothing is
+ * decoded inside LazyColumn composition.
+ */
+@Composable
+private fun AppIcon(loader: AppIconLoader, packageName: String) {
+    var icon by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(packageName) {
+        icon = loader.load(packageName, sizePx = 96)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        icon?.let {
+            Image(
+                bitmap = it,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

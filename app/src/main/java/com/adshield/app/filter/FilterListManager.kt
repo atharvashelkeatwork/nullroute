@@ -180,7 +180,7 @@ class FilterListManager(
     }
 
     companion object {
-        private const val USER_AGENT = "AdShield/1.0 (Android)"
+        private const val USER_AGENT = "nullroute/1.0 (Android)"
         private const val MAX_LIST_BYTES = 50L * 1024 * 1024
         private const val BUNDLED_LIST = "default_blocklist.txt"
 

@@ -1,5 +1,6 @@
 package com.adshield.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,29 +16,35 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.adshield.app.R
 import com.adshield.app.upstream.DohPreset
 import com.adshield.app.vpn.VpnStatus
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 @Composable
 fun DashboardScreen(
@@ -45,28 +52,24 @@ fun DashboardScreen(
     privateDnsActive: Boolean,
     dohPreset: DohPreset,
     autoStartOnBoot: Boolean,
+    themeMode: ThemeMode,
     activeRuleCount: Int,
     syncing: Boolean,
     chromeSecureDnsTipVisible: Boolean,
     onToggleProtection: () -> Unit,
     onDohPresetSelected: (DohPreset) -> Unit,
     onAutoStartChanged: (Boolean) -> Unit,
+    onCycleTheme: () -> Unit,
     onDismissChromeSecureDnsTip: () -> Unit,
 ) {
+    val haptics = rememberHaptics()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column {
-                Text(text = "AdShield", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    text = "System-wide DNS protection",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            DashboardTopBar(themeMode = themeMode, onCycleTheme = onCycleTheme)
         }
 
         item { ProtectionHero(status = status, onToggle = onToggleProtection) }
@@ -74,7 +77,7 @@ fun DashboardScreen(
         if (privateDnsActive) {
             item {
                 WarningCard(
-                    "Private DNS is enabled. It bypasses AdShield's local filtering; " +
+                    "Private DNS is enabled. It bypasses nullroute's local filtering; " +
                         "set it to Automatic or Off in Android settings for full protection.",
                 )
             }
@@ -86,7 +89,7 @@ fun DashboardScreen(
                 )
             }
         }
-        if (status.paused) {
+        if (status.paused && !status.captivePortalActive) {
             item {
                 WarningCard(
                     "Protection is paused (${status.pauseReason?.name?.lowercase() ?: "unknown"}).",
@@ -95,36 +98,38 @@ fun DashboardScreen(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatCard(
-                    "Blocked",
-                    formatCount(status.blockedQueries),
-                    Modifier.weight(1f),
-                )
-                StatCard(
-                    "Allowed",
-                    formatCount(status.allowedQueries),
-                    Modifier.weight(1f),
-                )
-                StatCard(
-                    "Active rules",
-                    formatCount(activeRuleCount.toLong()),
-                    Modifier.weight(1f),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth(),
+            ) {
+                StatStrip(
+                    blocked = status.blockedQueries,
+                    allowed = status.allowedQueries,
+                    rules = activeRuleCount,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
 
         if (syncing) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                HairlineCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = "Syncing filter lists…",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Syncing filter lists…",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = formatCount(activeRuleCount.toLong()) + " rules",
+                                style = MaterialTheme.typography.labelSmall.tnum(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
@@ -133,31 +138,63 @@ fun DashboardScreen(
             item {
                 Text(
                     text = "${formatCount(status.failedQueries)} upstream failures",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
         }
 
-        item { SectionTitle("DNS upstream") }
-        item { DohPresetSelector(selected = dohPreset, onSelected = onDohPresetSelected) }
-
-        item { SectionTitle("Status") }
-
-        if (!privateDnsActive) {
-            item {
-                ExpandableStatusCard(
-                    title = "Private DNS",
-                    status = "Off · local filtering active",
-                    statusColor = MaterialTheme.colorScheme.primary,
-                ) {
-                    Text(
-                        text = "Android Private DNS sends lookups straight to a remote " +
-                            "resolver and bypasses the VPN's DNS filtering. Keep it on " +
-                            "Automatic (or Off) while AdShield is protecting you.",
-                        style = MaterialTheme.typography.bodySmall,
+        item { SectionTitle("upstream doh") }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DohPreset.entries.forEach { preset ->
+                    TerminalPill(
+                        text = preset.ipAddress,
+                        selected = preset == dohPreset,
+                        onClick = {
+                            haptics.tick()
+                            onDohPresetSelected(preset)
+                        },
                     )
                 }
+                Text(
+                    text = dohPreset.displayName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .padding(start = 4.dp),
+                )
+            }
+        }
+
+        item { SectionTitle("guardrails") }
+
+        item {
+            ExpandableStatusCard(
+                title = "Private DNS",
+                status = if (privateDnsActive) {
+                    "ON · bypassing local filter"
+                } else {
+                    "OFF · local filtering active"
+                },
+                statusColor = if (privateDnsActive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+            ) {
+                Text(
+                    text = "Android Private DNS sends lookups straight to a remote " +
+                        "resolver and bypasses the VPN's DNS filtering. Keep it on " +
+                        "Automatic (or Off) while nullroute is protecting you.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
 
@@ -166,96 +203,227 @@ fun DashboardScreen(
         }
 
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    SwitchRow(
-                        title = "Start on boot",
-                        subtitle = "Restore protection after a reboot",
-                        checked = autoStartOnBoot,
-                        onCheckedChange = onAutoStartChanged,
-                    )
-                }
+            HairlineCard {
+                SwitchRow(
+                    title = "Start on boot",
+                    subtitle = "Restore protection after a reboot",
+                    checked = autoStartOnBoot,
+                    onCheckedChange = onAutoStartChanged,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun DashboardTopBar(themeMode: ThemeMode, onCycleTheme: () -> Unit) {
+    val haptics = rememberHaptics()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painter = painterResource(R.drawable.ic_nullroute),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Row {
+            Text(
+                text = "null",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.03).em,
+                ),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+            )
+            Text(
+                text = "route",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.03).em,
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Surface(
+            shape = MaterialTheme.shapes.extraSmall,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.clickable {
+                haptics.tick()
+                onCycleTheme()
+            },
+        ) {
+            Text(
+                text = themeMode.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            )
         }
     }
 }
 
 @Composable
 private fun ProtectionHero(status: VpnStatus, onToggle: () -> Unit) {
-    val label = when {
-        status.paused -> "PAUSED"
-        status.running -> "ON"
-        else -> "OFF"
-    }
-    val accent = when {
-        status.paused -> MaterialTheme.colorScheme.tertiary
-        status.running -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val subtitle = when {
-        status.paused -> "Filtering is paused; tap to resume"
-        status.running -> "Blocking ads and trackers for every app"
-        else -> "Tap the shield to protect every app"
+    val haptics = rememberHaptics()
+    var pendingRunning by remember { mutableStateOf<Boolean?>(null) }
+
+    // The service status is authoritative: drop the optimistic state on change.
+    LaunchedEffect(status.running, status.paused) { pendingRunning = null }
+    // Safety valve so a dismissed consent dialog can never leave the hero stuck.
+    LaunchedEffect(pendingRunning) {
+        if (pendingRunning != null) {
+            delay(2_500)
+            pendingRunning = null
+        }
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
+    val running = pendingRunning ?: status.running
+    val paused = pendingRunning == null && status.paused
+    val captive = pendingRunning == null && status.captivePortalActive
+
+    val accent = when {
+        captive || paused -> MaterialTheme.colorScheme.tertiary
+        running -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val statusLine = when {
+        captive -> "▲ PAUSED · captive portal"
+        paused -> "▲ PAUSED · ${status.pauseReason?.name?.lowercase() ?: "paused"}"
+        running -> "● ACTIVE · 0.0.0.0 sinkhole"
+        else -> "○ STANDBY · tap to activate"
+    }
+    val subtitle = when {
+        captive -> "Waiting for the network to validate"
+        paused -> "Tap to resume filtering"
+        running -> "Blocking ads and trackers for every app"
+        else -> "One tunnel, every app, DNS only"
+    }
+
+    HairlineCard {
+        Column(
             modifier = Modifier
-                .size(128.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.10f))
-                .border(2.dp, accent, CircleShape)
-                .clickable(onClick = onToggle),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_shield),
-                contentDescription = "Toggle protection",
-                tint = accent,
-                modifier = Modifier.size(64.dp),
+            Box(
+                modifier = Modifier
+                    .size(112.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(accent.copy(alpha = 0.10f))
+                    .border(1.dp, accent, MaterialTheme.shapes.medium)
+                    .clickable {
+                        val turningOn = paused || !running
+                        pendingRunning = turningOn
+                        if (turningOn) haptics.toggleOn() else haptics.toggleOff()
+                        onToggle()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_nullroute),
+                    contentDescription = "Toggle protection",
+                    tint = accent,
+                    modifier = Modifier.size(56.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = statusLine,
+                style = MaterialTheme.typography.labelLarge,
+                color = accent,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(text = "Protection $label", style = MaterialTheme.typography.titleLarge)
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
 @Composable
+private fun StatStrip(
+    blocked: Long,
+    allowed: Long,
+    rules: Int,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MetricCell(
+                label = "blocked",
+                value = formatCount(blocked),
+                valueColor = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+            MetricDivider()
+            MetricCell(
+                label = "allowed",
+                value = formatCount(allowed),
+                valueColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            MetricDivider()
+            MetricCell(
+                label = "rules",
+                value = formatCount(rules.toLong()),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(36.dp)
+            .background(MaterialTheme.colorScheme.outline),
+    )
+}
+
+@Composable
 private fun ChromeSecureDnsTip(onDismiss: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-        ),
+    Surface(
         modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Filled.Info,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp),
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(18.dp),
                 )
                 Text(
                     text = "Chrome Secure DNS",
                     style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
             }
             Text(
-                text = "Chrome can bypass AdShield's DNS filtering when its own secure " +
+                text = "Chrome can bypass nullroute's DNS filtering when its own secure " +
                     "DNS is on. In Chrome open Settings → Privacy and security and turn " +
                     "off “Use secure DNS”.",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -263,24 +431,6 @@ private fun ChromeSecureDnsTip(onDismiss: () -> Unit) {
             ) {
                 TextButton(onClick = onDismiss) { Text("Dismiss") }
             }
-        }
-    }
-}
-
-@Composable
-private fun DohPresetSelector(selected: DohPreset, onSelected: (DohPreset) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        DohPreset.entries.forEach { preset ->
-            FilterChip(
-                selected = preset == selected,
-                onClick = { onSelected(preset) },
-                label = { Text("${preset.displayName} · ${preset.ipAddress}") },
-            )
         }
     }
 }

@@ -11,11 +11,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.adshield.app.apps.DefaultBypassPackages
 import com.adshield.app.apps.InstalledAppsRepository
@@ -24,8 +28,10 @@ import com.adshield.app.filter.FilterUpdateScheduler
 import com.adshield.app.filter.UserRuleSet
 import com.adshield.app.filter.UserRulesRepository
 import com.adshield.app.log.QueryLogRepository
-import com.adshield.app.ui.AdShieldApp
-import com.adshield.app.ui.AdShieldTheme
+import com.adshield.app.ui.NullRouteApp
+import com.adshield.app.ui.NullRouteTheme
+import com.adshield.app.ui.ThemeMode
+import com.adshield.app.ui.ThemePreferences
 import com.adshield.app.upstream.DohPreset
 import com.adshield.app.vpn.AdShieldVpnService
 import com.adshield.app.vpn.PrivateDnsDetector
@@ -40,12 +46,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var userRules: UserRulesRepository
     private lateinit var listManager: FilterListManager
     private lateinit var appsRepository: InstalledAppsRepository
+    private lateinit var themePreferences: ThemePreferences
 
     private var privateDnsActive by mutableStateOf(false)
     private var bypassedPackages by mutableStateOf<Set<String>>(emptySet())
     private var userRuleSet by mutableStateOf(UserRuleSet.EMPTY)
     private var dohPreset by mutableStateOf(DohPreset.CLOUDFLARE)
     private var autoStartOnBoot by mutableStateOf(false)
+    private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var chromeSecureDnsTipVisible by mutableStateOf(true)
 
     private val vpnPermissionLauncher = registerForActivityResult(
@@ -59,6 +67,7 @@ class MainActivity : ComponentActivity() {
     ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -66,26 +75,43 @@ class MainActivity : ComponentActivity() {
         userRules = UserRulesRepository(this)
         listManager = FilterListManager(this)
         appsRepository = InstalledAppsRepository(this)
+        themePreferences = ThemePreferences(this)
 
         seedDefaultBypasses()
         bypassedPackages = preferences.bypassPackages
         userRuleSet = userRules.snapshot()
         dohPreset = preferences.dohPreset
         autoStartOnBoot = preferences.autoStartOnBoot
+        themeMode = themePreferences.mode
         chromeSecureDnsTipVisible = !preferences.chromeSecureDnsTipDismissed
         privateDnsActive = isPrivateDnsActive()
 
         setContent {
-            AdShieldTheme {
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+            }
+            // The in-app override must also flip the system bar icon contrast.
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
+
+            NullRouteTheme(mode = themeMode) {
                 val status by VpnStatusRepository.holder.status.collectAsState()
                 val logEntries by QueryLogRepository.store.entries.collectAsState()
                 val syncState by listManager.syncState.collectAsState()
 
-                AdShieldApp(
+                NullRouteApp(
                     status = status,
                     privateDnsActive = privateDnsActive || status.privateDnsActive,
                     dohPreset = dohPreset,
                     autoStartOnBoot = autoStartOnBoot,
+                    themeMode = themeMode,
                     logEntries = logEntries,
                     bypassedPackages = bypassedPackages,
                     userRules = userRuleSet,
@@ -99,12 +125,17 @@ class MainActivity : ComponentActivity() {
                         autoStartOnBoot = it
                         preferences.autoStartOnBoot = it
                     },
+                    onCycleTheme = {
+                        themeMode = themeMode.next()
+                        themePreferences.mode = themeMode
+                    },
                     onDismissChromeSecureDnsTip = {
                         preferences.chromeSecureDnsTipDismissed = true
                         chromeSecureDnsTipVisible = false
                     },
                     onAllowDomain = ::allowDomain,
                     onBlockDomain = ::blockDomain,
+                    onClearDomain = ::clearDomain,
                     onClearLog = { QueryLogRepository.store.clear() },
                     onBypassChanged = ::setBypass,
                     onListsChanged = ::restartProtectionIfActive,
@@ -208,6 +239,11 @@ class MainActivity : ComponentActivity() {
 
     private fun blockDomain(domain: String) {
         userRuleSet = userRules.block(domain)
+        restartProtectionIfActive()
+    }
+
+    private fun clearDomain(domain: String) {
+        userRuleSet = userRules.clear(domain)
         restartProtectionIfActive()
     }
 

@@ -6,6 +6,7 @@ import android.net.VpnService
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.annotation.SuppressLint
 import androidx.core.content.ContextCompat
 import com.adshield.app.MainActivity
 
@@ -48,6 +49,7 @@ class AdShieldTileService : TileService() {
         }
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun openConsent() {
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

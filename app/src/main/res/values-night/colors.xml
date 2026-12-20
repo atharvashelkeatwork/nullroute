@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark TUI -->
+    <color name="window_background">#181616</color>
+    <color name="splash_background">#181616</color>
+    <color name="launcher_background">#201D1D</color>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light Paper -->
+    <color name="window_background">#FDFCFC</color>
+    <color name="splash_background">#FDFCFC</color>
+    <color name="launcher_background">#201D1D</color>
+</resources>

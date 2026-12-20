@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AdShield"
+rootProject.name = "nullroute"
 include(":app")

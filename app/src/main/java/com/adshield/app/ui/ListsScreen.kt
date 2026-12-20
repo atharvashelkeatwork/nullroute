@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -37,6 +36,7 @@ fun ListsScreen(
     onListsChanged: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
     var enabled by remember { mutableStateOf(manager.preferences.enabledIds) }
 
     Column(
@@ -61,7 +61,7 @@ fun ListsScreen(
                 )
                 Text(
                     text = "${formatNumber(syncState.ruleCount)} rules active",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tnum(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -98,9 +98,9 @@ fun ListsScreen(
                 val updated = manager.preferences.lastUpdated(source.id)
                 val ruleCount = manager.preferences.ruleCount(source.id)
 
-                Card(modifier = Modifier.fillMaxWidth()) {
+                HairlineCard {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -118,6 +118,7 @@ fun ListsScreen(
                             Switch(
                                 checked = source.id in enabled,
                                 onCheckedChange = { checked ->
+                                    if (checked) haptics.toggleOn() else haptics.toggleOff()
                                     enabled = if (checked) {
                                         enabled + source.id
                                     } else {
@@ -134,7 +135,7 @@ fun ListsScreen(
                             } else {
                                 "Updated ${formatDate(updated)} · ${formatNumber(ruleCount)} rules"
                             },
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tnum(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

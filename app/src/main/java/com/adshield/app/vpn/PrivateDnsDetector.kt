@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import androidx.annotation.RequiresApi
 
 /**
  * Detects Android's Private DNS (DNS-over-TLS) setting.
@@ -24,6 +25,7 @@ object PrivateDnsDetector {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.P)
     private fun isPrivateDnsActive(manager: ConnectivityManager, network: Network): Boolean {
         val capabilities = manager.getNetworkCapabilities(network) ?: return false
         if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false

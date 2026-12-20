@@ -1,25 +1,26 @@
 <resources>
-    <string name="app_name">AdShield</string>
+    <string name="app_name">nullroute</string>
 
-    <string name="notification_channel_name">VPN protection</string>
-    <string name="notification_channel_description">Ongoing DNS protection status</string>
+    <string name="notification_channel_name">nullroute protection</string>
+    <string name="notification_channel_description">Ongoing DNS sinkhole status</string>
     <string name="notification_protecting">Protecting all apps · %1$d blocked</string>
     <string name="notification_paused">Protection paused</string>
     <string name="notification_upstream_failure">Protection paused: DNS upstream unreachable</string>
     <string name="notification_captive_portal">Captive portal detected: filtering paused</string>
-    <string name="notification_private_dns">Private DNS is active and bypasses AdShield</string>
+    <string name="notification_private_dns">Private DNS is active and bypasses nullroute</string>
     <string name="action_pause">Pause</string>
     <string name="action_resume">Resume</string>
 
-    <string name="tile_label">AdShield</string>
+    <string name="tile_label">nullroute</string>
 
-    <string name="dashboard_title">AdShield</string>
+    <string name="dashboard_title">nullroute</string>
+    <string name="dashboard_tagline">0.0.0.0 · system-wide dns sinkhole</string>
     <string name="dashboard_status_running">Protection is on</string>
     <string name="dashboard_status_stopped">Protection is off</string>
     <string name="dashboard_start">Start protection</string>
     <string name="dashboard_stop">Stop protection</string>
     <string name="dashboard_auto_start">Start on boot</string>
-    <string name="dashboard_private_dns_warning">Private DNS is enabled. It bypasses local DNS filtering; set it to Automatic or Off in Android settings for full protection.</string>
+    <string name="dashboard_private_dns_warning">Private DNS is enabled. It bypasses nullroute\'s local filtering; set it to Automatic or Off in Android settings for full protection.</string>
     <string name="dashboard_captive_portal">Captive portal detected. Filtering is paused until the network is validated.</string>
     <string name="dashboard_paused">Protection paused (%1$s)</string>
     <string name="dashboard_blocked">Blocked: %1$d</string>
