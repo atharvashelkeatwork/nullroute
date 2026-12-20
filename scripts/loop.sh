@@ -90,7 +90,7 @@ for ((i=1; i<=MAX_BEATS; i++)); do
     if ./scripts/verify.sh --final; then
       commit_beat "chore(release): complete M9-M10 nullroute rebrand, UI/UX overhaul & GitHub docs"
       echo "SUCCESS: nullroute APK built and verified in $i beats!"
-      echo "APK: app/build/outputs/apk/debug/app-debug.apk"
+      echo "APK: app/build/outputs/apk/debug/nullroute-debug.apk"
       exit 0
     else
       echo "Final verification FAILED. Reverting STATUS to IN_PROGRESS for next beat."

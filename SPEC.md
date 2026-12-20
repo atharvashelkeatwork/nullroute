@@ -147,3 +147,18 @@
 - Keep `startForeground(...)` intact inside `AdShieldVpnService` (required by Android OS so the VPN stays alive), and configure its notification channel to `NotificationManager.IMPORTANCE_MIN`, `setShowBadge(false)`, and `lockscreenVisibility = Notification.VISIBILITY_SECRET` so Android 13–15 hides the shade card completely (showing only Android's system VPN key) while Android 8–12 stays silent and collapsed.
 - Preserve the verified `36x36` adaptive icon layers (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher*.xml`) and ensure `AndroidManifest.xml` uses `@mipmap/ic_launcher` and `@mipmap/ic_launcher_round` with no conflicting legacy PNG launcher icons in `res/mipmap-*`.
 - Update `README.md` if it mentions notification prompts, and pass `./scripts/verify.sh --final`.
+
+### M12: Complete `io.github.atharvashelkeatwork.nullroute` Codebase Refactor & APK Naming
+- **Package & Namespace Refactor (Zero `adshield` leftovers):**
+  - Update `namespace = "io.github.atharvashelkeatwork.nullroute"` (matching `applicationId`) in `app/build.gradle.kts`.
+  - Move all Kotlin sources and tests from `app/src/main/java/com/adshield/app/` and `app/src/test/java/com/adshield/app/` to `app/src/main/java/io/github/atharvashelkeatwork/nullroute/` and `app/src/test/java/io/github/atharvashelkeatwork/nullroute/`, removing the empty `com/adshield/` directory tree completely.
+  - Update every `package` declaration, `import`, and `AndroidManifest.xml` component reference to `io.github.atharvashelkeatwork.nullroute`.
+- **Class & Symbol Cleanup:**
+  - Rename `AdShieldVpnService` → `NullRouteVpnService`, `AdShieldTileService` → `NullRouteTileService`, and any other `AdShield*` / `adshield` classes, test files, log tags, SharedPreferences names, Room DB names, notification channel IDs, or comments to `NullRoute*` / `nullroute`.
+  - Update `README.md` to reference `NullRouteVpnService`, `nullroute-debug.apk`, and the `io.github.atharvashelkeatwork.nullroute` package structure.
+- **Output APK Naming:**
+  - Set `base { archivesName.set("nullroute") }` in `app/build.gradle.kts` so debug builds output `app/build/outputs/apk/debug/nullroute-debug.apk` (and release builds output `nullroute-release.apk`).
+  - Run `./gradlew clean` before building so no stale `app-debug.apk` remains in `app/build/outputs/apk/debug/`.
+- **Verification:**
+  - Zero occurrences of `adshield` (case-insensitive) anywhere in `app/src/` or `app/build.gradle.kts`.
+  - Pass `./scripts/verify.sh --final` and write a detailed multi-line Conventional Commit message to `.loop-commit-msg`.

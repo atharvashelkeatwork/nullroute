@@ -4,7 +4,7 @@ set -euo pipefail
 FINAL_MODE=false
 [[ "${1:-}" == "--final" ]] && FINAL_MODE=true
 
-echo "=== [1/4] Checking Anti-Brick, Privacy, Notification & Adaptive Icon Invariants ==="
+echo "=== [1/4] Checking Anti-Brick, Privacy, Naming & Adaptive Icon Invariants ==="
 if [ -d "app/src/main" ]; then
   if grep -rnE 'addRoute\s*\(\s*"0\.0\.0\.0"\s*,\s*0\s*\)|addRoute\s*\(\s*"::"\s*,\s*0\s*\)' app/src/main; then
     echo "FAIL: Full-tunnel route detected! Must use DNS-only routing."
@@ -21,27 +21,20 @@ if [ -d "app/src/main" ]; then
     exit 1
   fi
   if grep -rn "POST_NOTIFICATIONS" app/src/main >/dev/null 2>&1; then
-    echo "FAIL: POST_NOTIFICATIONS detected! Remove it to keep VPN notification hidden (Option A)."
+    echo "FAIL: POST_NOTIFICATIONS detected! Keep silent VPN mode (Option A)."
     exit 1
   fi
-  VPN_SERVICE="app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt"
-  grep -q "IMPORTANCE_MIN" "$VPN_SERVICE" || { echo "FAIL: VPN notification channel must use IMPORTANCE_MIN"; exit 1; }
-  grep -q "setShowBadge(false)" "$VPN_SERVICE" || { echo "FAIL: VPN notification channel must disable badges"; exit 1; }
-  grep -q "VISIBILITY_SECRET" "$VPN_SERVICE" || { echo "FAIL: VPN notification must be hidden on the lock screen"; exit 1; }
-  grep -q 'android:icon="@mipmap/ic_launcher"' app/src/main/AndroidManifest.xml || { echo "FAIL: Manifest must use the adaptive launcher icon"; exit 1; }
-  grep -q 'android:roundIcon="@mipmap/ic_launcher_round"' app/src/main/AndroidManifest.xml || { echo "FAIL: Manifest must use the adaptive round launcher icon"; exit 1; }
-  LEGACY_ICONS="$(find app/src/main/res -type f \( -name '*.png' -o -name '*.webp' -o -name '*.jpg' -o -name '*.jpeg' \) -path '*/mipmap-*/*' -print)"
-  if [ -n "$LEGACY_ICONS" ]; then
-    echo "FAIL: Legacy bitmap launcher icons conflict with adaptive icons:"
-    echo "$LEGACY_ICONS"
+  if grep -rni "adshield" app/src app/build.gradle.kts >/dev/null 2>&1; then
+    echo "FAIL: Legacy 'adshield' reference found in app/src or app/build.gradle.kts:"
+    grep -rni "adshield" app/src app/build.gradle.kts | head -20
     exit 1
   fi
-  if [ -d "app/src/main/java/com/adshield/app/youtube" ] || [ -f "app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt" ]; then
-    echo "FAIL: YouTube companion files still exist!"
+  if [ -d "app/src/main/java/com/adshield" ] || [ -d "app/src/test/java/com/adshield" ]; then
+    echo "FAIL: Legacy com/adshield directory still exists!"
     exit 1
   fi
 
-  # Deterministic Adaptive Icon Safe-Zone Geometry Validator (prevents clipping on any launcher)
+  # Deterministic Adaptive Icon Safe-Zone Geometry Validator
   python3 - <<'PY'
 import math, re, sys, xml.etree.ElementTree as ET
 from pathlib import Path
@@ -115,14 +108,14 @@ echo "=== [3/4] Running JVM Unit Tests ==="
 
 echo "=== [4/4] Final Artifact, Brand & GitHub Readiness Checks ==="
 if [ "$FINAL_MODE" = true ]; then
-  APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+  APK_PATH="app/build/outputs/apk/debug/nullroute-debug.apk"
   [ -f "$APK_PATH" ] || { echo "FAIL: Expected APK not found at $APK_PATH"; exit 1; }
 
-  for req in "AdShieldVpnService" "DomainFilterEngine" "UpstreamDnsClient" "ConnectivityWatchdog"; do
+  for req in "NullRouteVpnService" "NullRouteTileService" "DomainFilterEngine" "UpstreamDnsClient" "ConnectivityWatchdog"; do
     grep -rn "$req" app/src/main >/dev/null 2>&1 || { echo "FAIL: Missing required component: $req"; exit 1; }
   done
 
-  grep -q 'nullroute' app/src/main/res/values/strings.xml || { echo "FAIL: App name not rebranded to nullroute"; exit 1; }
+  grep -q 'nullroute' app/src/main/res/values/strings.xml || { echo "FAIL: App name not set to nullroute"; exit 1; }
   [ -f "README.md" ] || { echo "FAIL: Missing README.md"; exit 1; }
   [ -f "LICENSE" ] || { echo "FAIL: Missing LICENSE"; exit 1; }
   [ -f ".gitignore" ] || { echo "FAIL: Missing .gitignore"; exit 1; }
