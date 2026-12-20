@@ -1,12 +1,13 @@
 package com.adshield.app
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Guards the manifest settings that keep the YouTube tab alive:
- * rotation must not recreate MainActivity while a video is playing.
+ * Guards manifest settings that keep MainActivity stable across rotation and
+ * verifies the UPI/banking compatibility invariants.
  */
 class MainActivityManifestTest {
 
@@ -42,9 +43,15 @@ class MainActivityManifestTest {
     }
 
     @Test
-    fun `application enables hardware acceleration for the WebView`() {
+    fun `application enables hardware acceleration`() {
         assertTrue(
             manifest.contains("android:hardwareAccelerated=\"true\""),
         )
+    }
+
+    @Test
+    fun `manifest declares no accessibility service`() {
+        assertFalse(manifest.contains("AccessibilityService"))
+        assertFalse(manifest.contains("BIND_ACCESSIBILITY_SERVICE"))
     }
 }

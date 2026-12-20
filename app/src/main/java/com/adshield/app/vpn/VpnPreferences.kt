@@ -46,6 +46,11 @@ class VpnPreferences(context: Context) {
         get() = prefs.getStringSet(KEY_BYPASS_PACKAGES, emptySet())?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_BYPASS_PACKAGES, value.toSet()).apply()
 
+    /** Whether UPI/banking defaults were already seeded into [bypassPackages]. */
+    var bypassDefaultsSeeded: Boolean
+        get() = prefs.getBoolean(KEY_BYPASS_DEFAULTS_SEEDED, false)
+        set(value) = prefs.edit().putBoolean(KEY_BYPASS_DEFAULTS_SEEDED, value).apply()
+
     /** The Chrome secure-DNS tip stays dismissed across launches. */
     var chromeSecureDnsTipDismissed: Boolean
         get() = prefs.getBoolean(KEY_CHROME_DNS_TIP_DISMISSED, false)
@@ -60,6 +65,7 @@ class VpnPreferences(context: Context) {
         private const val KEY_DOH_PRESET = "doh_preset"
         private const val KEY_BLOCKED_MODE = "blocked_response_mode"
         private const val KEY_BYPASS_PACKAGES = "bypass_packages"
+        private const val KEY_BYPASS_DEFAULTS_SEEDED = "bypass_defaults_seeded"
         private const val KEY_CHROME_DNS_TIP_DISMISSED = "chrome_dns_tip_dismissed"
     }
 }

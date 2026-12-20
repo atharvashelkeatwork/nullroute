@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.adshield.app.apps.DefaultBypassPackages
 import com.adshield.app.apps.InstalledAppsRepository
 import com.adshield.app.filter.FilterListManager
 import com.adshield.app.filter.FilterUpdateScheduler
@@ -31,26 +32,20 @@ import com.adshield.app.vpn.PrivateDnsDetector
 import com.adshield.app.vpn.VpnPreferences
 import com.adshield.app.vpn.VpnStatus
 import com.adshield.app.vpn.VpnStatusRepository
-import com.adshield.app.youtube.AccessibilityServiceState
-import com.adshield.app.youtube.YouTubePreferences
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var preferences: VpnPreferences
     private lateinit var userRules: UserRulesRepository
-    private lateinit var youtubePreferences: YouTubePreferences
     private lateinit var listManager: FilterListManager
     private lateinit var appsRepository: InstalledAppsRepository
 
     private var privateDnsActive by mutableStateOf(false)
-    private var accessibilityEnabled by mutableStateOf(false)
     private var bypassedPackages by mutableStateOf<Set<String>>(emptySet())
     private var userRuleSet by mutableStateOf(UserRuleSet.EMPTY)
     private var dohPreset by mutableStateOf(DohPreset.CLOUDFLARE)
     private var autoStartOnBoot by mutableStateOf(false)
-    private var autoSkipEnabled by mutableStateOf(true)
-    private var autoMuteEnabled by mutableStateOf(true)
     private var chromeSecureDnsTipVisible by mutableStateOf(true)
 
     private val vpnPermissionLauncher = registerForActivityResult(
@@ -69,19 +64,16 @@ class MainActivity : ComponentActivity() {
 
         preferences = VpnPreferences(this)
         userRules = UserRulesRepository(this)
-        youtubePreferences = YouTubePreferences(this)
         listManager = FilterListManager(this)
         appsRepository = InstalledAppsRepository(this)
 
+        seedDefaultBypasses()
         bypassedPackages = preferences.bypassPackages
         userRuleSet = userRules.snapshot()
         dohPreset = preferences.dohPreset
         autoStartOnBoot = preferences.autoStartOnBoot
-        autoSkipEnabled = youtubePreferences.autoSkipEnabled
-        autoMuteEnabled = youtubePreferences.autoMuteEnabled
         chromeSecureDnsTipVisible = !preferences.chromeSecureDnsTipDismissed
         privateDnsActive = isPrivateDnsActive()
-        accessibilityEnabled = isAccessibilityEnabled()
 
         setContent {
             AdShieldTheme {
@@ -97,9 +89,6 @@ class MainActivity : ComponentActivity() {
                     logEntries = logEntries,
                     bypassedPackages = bypassedPackages,
                     userRules = userRuleSet,
-                    accessibilityEnabled = accessibilityEnabled,
-                    autoSkipEnabled = autoSkipEnabled,
-                    autoMuteEnabled = autoMuteEnabled,
                     syncState = syncState,
                     chromeSecureDnsTipVisible = chromeSecureDnsTipVisible,
                     appsRepository = appsRepository,
@@ -109,17 +98,6 @@ class MainActivity : ComponentActivity() {
                     onAutoStartChanged = {
                         autoStartOnBoot = it
                         preferences.autoStartOnBoot = it
-                    },
-                    onAutoSkipChanged = {
-                        autoSkipEnabled = it
-                        youtubePreferences.autoSkipEnabled = it
-                    },
-                    onAutoMuteChanged = {
-                        autoMuteEnabled = it
-                        youtubePreferences.autoMuteEnabled = it
-                    },
-                    onOpenAccessibilitySettings = {
-                        AccessibilityServiceState.openSettings(this)
                     },
                     onDismissChromeSecureDnsTip = {
                         preferences.chromeSecureDnsTipDismissed = true
@@ -144,7 +122,29 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         privateDnsActive = isPrivateDnsActive()
-        accessibilityEnabled = isAccessibilityEnabled()
+    }
+
+    /**
+     * One-time migration: excludes installed UPI and banking apps from the VPN
+     * so payments are never routed through the local DNS stack. The choices
+     * remain user-toggleable in the Apps tab.
+     */
+    private fun seedDefaultBypasses() {
+        if (preferences.bypassDefaultsSeeded) return
+
+        val installed = installedPackages(DefaultBypassPackages.PACKAGES)
+        val additions = DefaultBypassPackages.seedAdditions(preferences.bypassPackages, installed)
+        if (additions.isNotEmpty()) {
+            preferences.bypassPackages = preferences.bypassPackages + additions
+            restartProtectionIfActive()
+        }
+        preferences.bypassDefaultsSeeded = true
+    }
+
+    private fun installedPackages(candidates: Collection<String>): Set<String> {
+        val installed = packageManager.getInstalledApplications(0)
+            .mapTo(HashSet()) { it.packageName }
+        return candidates.filterTo(LinkedHashSet()) { it in installed }
     }
 
     // --- protection --------------------------------------------------------
@@ -229,11 +229,6 @@ class MainActivity : ComponentActivity() {
         val manager = getSystemService(ConnectivityManager::class.java) ?: return false
         return PrivateDnsDetector.isActive(manager)
     }
-
-    private fun isAccessibilityEnabled(): Boolean = AccessibilityServiceState.isEnabled(
-        this,
-        YouTubePreferences.ACCESSIBILITY_SERVICE_CLASS,
-    )
 
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

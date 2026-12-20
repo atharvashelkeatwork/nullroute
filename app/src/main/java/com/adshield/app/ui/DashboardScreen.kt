@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -46,18 +45,12 @@ fun DashboardScreen(
     privateDnsActive: Boolean,
     dohPreset: DohPreset,
     autoStartOnBoot: Boolean,
-    accessibilityEnabled: Boolean,
-    autoSkipEnabled: Boolean,
-    autoMuteEnabled: Boolean,
     activeRuleCount: Int,
     syncing: Boolean,
     chromeSecureDnsTipVisible: Boolean,
     onToggleProtection: () -> Unit,
     onDohPresetSelected: (DohPreset) -> Unit,
     onAutoStartChanged: (Boolean) -> Unit,
-    onAutoSkipChanged: (Boolean) -> Unit,
-    onAutoMuteChanged: (Boolean) -> Unit,
-    onOpenAccessibilitySettings: () -> Unit,
     onDismissChromeSecureDnsTip: () -> Unit,
 ) {
     LazyColumn(
@@ -170,49 +163,6 @@ fun DashboardScreen(
 
         if (chromeSecureDnsTipVisible) {
             item { ChromeSecureDnsTip(onDismiss = onDismissChromeSecureDnsTip) }
-        }
-
-        item {
-            ExpandableStatusCard(
-                title = "YouTube Auto-Skip",
-                status = buildString {
-                    append(if (autoSkipEnabled) "Skip ON" else "Skip OFF")
-                    append(" · ")
-                    append(if (autoMuteEnabled) "Mute ON" else "Mute OFF")
-                    append(" · ")
-                    append(if (accessibilityEnabled) "Service ON" else "Service OFF")
-                },
-                statusColor = if (accessibilityEnabled) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            ) {
-                SwitchRow(
-                    title = "Auto-skip ads",
-                    subtitle = "Clicks Skip as soon as the button appears",
-                    checked = autoSkipEnabled,
-                    onCheckedChange = onAutoSkipChanged,
-                )
-                SwitchRow(
-                    title = "Auto-mute ads",
-                    subtitle = "Mutes during an ad and restores your exact volume",
-                    checked = autoMuteEnabled,
-                    onCheckedChange = onAutoMuteChanged,
-                )
-                Text(
-                    text = if (accessibilityEnabled) {
-                        "Accessibility service is enabled for YouTube only."
-                    } else {
-                        "Enable the Accessibility service to use Auto-Skip."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(onClick = onOpenAccessibilitySettings) {
-                    Text("Accessibility settings")
-                }
-            }
         }
 
         item {

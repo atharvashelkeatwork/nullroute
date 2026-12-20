@@ -1,955 +1,340 @@
 [0m
 > build · subq-savant-1.4-free
-I'll start by reading the project state and understanding what exists.
-[0m✱ [0mGlob "**/*.kt" [90m100 matches[0m
-[0m$ [0mls -la && cat STATE.md && ls scripts/ 2>/dev/null && cat scripts/verify.sh 2>/dev/null
-total 96
-drwxrwxr-x 10 atharva atharva  4096 Dec 20 09:29 .
-drwxrwxr-x  3 atharva atharva  4096 Dec 20 08:30 ..
--rw-rw-r--  1 atharva atharva  3175 Dec 20 08:27 AGENTS.md
-drwxrwxr-x  4 atharva atharva  4096 Dec 20 08:36 app
-drwxrwxr-x  3 atharva atharva  4096 Dec 20 08:38 build
--rw-rw-r--  1 atharva atharva   300 Dec 20 08:32 build.gradle.kts
-drwxrwxr-x  8 atharva atharva  4096 Dec 20 11:27 .git
--rw-rw-r--  1 atharva atharva    94 Dec 20 08:32 .gitignore
-drwxrwxr-x  5 atharva atharva  4096 Dec 20 08:36 .gradle
-drwxrwxr-x  3 atharva atharva  4096 Dec 20 08:34 gradle
--rw-rw-r--  1 atharva atharva   185 Dec 20 08:32 gradle.properties
--rwxrwxr-x  1 atharva atharva  8752 Dec 20 08:34 gradlew
--rw-rw-r--  1 atharva atharva  2966 Dec 20 08:34 gradlew.bat
-drwxrwxr-x  3 atharva atharva  4096 Dec 20 08:38 .kotlin
--rw-rw-r--  1 atharva atharva    50 Dec 20 08:32 local.properties
-drwxrwxr-x  2 atharva atharva  4096 Dec 20 10:28 .loop-logs
-drwxrwxr-x  2 atharva atharva  4096 Dec 20 11:27 scripts
--rw-rw-r--  1 atharva atharva   533 Dec 20 08:32 settings.gradle.kts
--rw-rw-r--  1 atharva atharva 10351 Dec 20 11:27 SPEC.md
--rw-rw-r--  1 atharva atharva   899 Dec 20 11:27 STATE.md
-# STATE.md
-
-STATUS: IN_PROGRESS
-CURRENT_MILESTONE: M7
-COMPLETED_MILESTONES: [M1, M2, M3, M4, M5, M6]
-LAST_VERIFICATION: PASS (M1-M6)
-
-## Next Action
-Implement Milestone M7 in SPEC.md: upgrade blocklist parser & auto-sync high-coverage lists (HaGeZi PRO + OISD Big), handle HTTPS(65)/SVCB(64) blocked DNS responses, fix YouTube WebView fullscreen/rotation/state retention (`configChanges` + immersive overlay + BackHandler), and polish the Material 3 UI/UX across all tabs.
-
-## Lessons Learned
-- `canyoublockit.com` eXtreme test leaked ~50% because bundled blocklist was small and HTTPS(65)/SVCB(64) + plain-domain lists need full support.
-- `MainActivity` lacked `android:configChanges`, causing rotation in YouTube fullscreen to reset the WebView.
-- Keep TUN routing strictly DNS-only (`10.111.222.1/32` and `fd00:111:222::1/128`) and Accessibility strictly scoped to `com.google.android.youtube`.
-loop.sh
-verify.sh
-#!/usr/bin/env bash
-set -euo pipefail
-
-FINAL_MODE=false
-[[ "${1:-}" == "--final" ]] && FINAL_MODE=true
-
-echo "=== [1/4] Checking Anti-Brick & Privacy Static Invariants ==="
-if [ -d "app/src/main" ]; then
-  # Forbid full-tunnel routing (0.0.0.0/0 or ::/0)
-  if grep -rnE 'addRoute\s*\(\s*"0\.0\.0\.0"\s*,\s*0\s*\)|addRoute\s*\(\s*"::"\s*,\s*0\s*\)' app/src/main; then
-    echo "FAIL: Full-tunnel route detected! Must use DNS-only routing."
-    exit 1
-  fi
-
-  # If VpnService exists, enforce self-exclusion
-  if grep -rl "VpnService" app/src/main >/dev/null 2>&1; then
-    if ! grep -rn "addDisallowedApplication" app/src/main >/dev/null 2>&1; then
-      echo "FAIL: VpnService present without addDisallowedApplication() self-exclusion!"
-      exit 1
-    fi
-  fi
-
-  # If AccessibilityService exists, enforce package scoping to YouTube
-  if grep -rl "AccessibilityService" app/src/main >/dev/null 2>&1; then
-    if ! grep -rn "com.google.android.youtube" app/src/main/res/xml >/dev/null 2>&1; then
-      echo "FAIL: AccessibilityService present without android:packageNames scoped to YouTube in res/xml!"
-      exit 1
-    fi
-  fi
-fi
-
-# Check M7 MainActivity configChanges when M7 is active
-  if grep -q "M7" STATE.md && grep -q "STATUS: COMPLETE" STATE.md; then
-    if ! grep -q "configChanges" app/src/main/AndroidManifest.xml; then
-      echo "FAIL: MainActivity missing android:configChanges for YouTube fullscreen rotation!"
-      exit 1
-    fi
-  fi
-
-echo "=== [2/4] Building Debug APK ==="
-if [ ! -f "./gradlew" ]; then
-  echo "FAIL: ./gradlew missing."
-  exit 1
-chmod +x ./gradlew
-./gradlew assembleDebug --no-daemon
-
-echo "=== [3/4] Running JVM Unit Tests ==="
-./gradlew testDebugUnitTest --no-daemon
-
-echo "=== [4/4] Final Artifact & Component Checks ==="
-if [ "$FINAL_MODE" = true ]; then
-  APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-  if [ ! -f "$APK_PATH" ]; then
-    echo "FAIL: Expected APK not found at $APK_PATH"
-    exit 1
-  fi
-  for req in \
-    "AdShieldVpnService" \
-    "DomainFilterEngine" \
-    "UpstreamDnsClient" \
-    "ConnectivityWatchdog" \
-    "YouTubeAdSkipAccessibilityService" \
-    "YouTubeAdSkipController" \
-    "AdFreeYouTubeScreen" \
-    "YouTubeUrlFilter"; do
-    if ! grep -rn "$req" app/src/main >/dev/null 2>&1; then
-      echo "FAIL: Missing required component: $req"
-      exit 1
-    fi
-  done
-  echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
-else
-  echo "PASS: Milestone checks succeeded."
+[0m→ [0mRead scripts/verify.sh 
+[0m$ [0mfind . -type f -not -path './.git/*' -not -path './app/build/*' -not -path './.gradle/*' -not -path './build/*' | sort
+./AGENTS.md
+./app/build.gradle.kts
+./app/proguard-rules.pro
+./app/src/main/AndroidManifest.xml
+./app/src/main/assets/default_blocklist.txt
+./app/src/main/assets/safe_allowlist.txt
+./app/src/main/java/com/adshield/app/apps/InstalledApps.kt
+./app/src/main/java/com/adshield/app/dns/Checksums.kt
+./app/src/main/java/com/adshield/app/dns/DnsMessageParser.kt
+./app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+./app/src/main/java/com/adshield/app/dns/DnsTcpFraming.kt
+./app/src/main/java/com/adshield/app/dns/DnsTunPacketParser.kt
+./app/src/main/java/com/adshield/app/dns/DnsTypes.kt
+./app/src/main/java/com/adshield/app/dns/IpPacketParser.kt
+./app/src/main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt
+./app/src/main/java/com/adshield/app/dns/ParsedIpPacket.kt
+./app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
+./app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
+./app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
+./app/src/main/java/com/adshield/app/filter/FilterListCatalog.kt
+./app/src/main/java/com/adshield/app/filter/FilterListManager.kt
+./app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
+./app/src/main/java/com/adshield/app/filter/FilterListStore.kt
+./app/src/main/java/com/adshield/app/filter/FilterListUpdater.kt
+./app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
+./app/src/main/java/com/adshield/app/filter/FilterRuleProvider.kt
+./app/src/main/java/com/adshield/app/filter/FilterRuleSet.kt
+./app/src/main/java/com/adshield/app/filter/FilterUpdateScheduler.kt
+./app/src/main/java/com/adshield/app/filter/FilterUpdateWorker.kt
+./app/src/main/java/com/adshield/app/filter/ImmutableSafeAllowlist.kt
+./app/src/main/java/com/adshield/app/filter/RuleSetAssembler.kt
+./app/src/main/java/com/adshield/app/filter/UserRuleSet.kt
+./app/src/main/java/com/adshield/app/filter/UserRulesRepository.kt
+./app/src/main/java/com/adshield/app/log/QueryLog.kt
+./app/src/main/java/com/adshield/app/MainActivity.kt
+./app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
+./app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
+./app/src/main/java/com/adshield/app/ui/AppsScreen.kt
+./app/src/main/java/com/adshield/app/ui/AppTab.kt
+./app/src/main/java/com/adshield/app/ui/Components.kt
+./app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+./app/src/main/java/com/adshield/app/ui/ListsScreen.kt
+./app/src/main/java/com/adshield/app/ui/LogsScreen.kt
+./app/src/main/java/com/adshield/app/ui/Theme.kt
+./app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
+./app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
+./app/src/main/java/com/adshield/app/upstream/CaptivePortalMonitor.kt
+./app/src/main/java/com/adshield/app/upstream/ConnectivityWatchdog.kt
+./app/src/main/java/com/adshield/app/upstream/DnsResponseCache.kt
+./app/src/main/java/com/adshield/app/upstream/DnsResponseMeta.kt
+./app/src/main/java/com/adshield/app/upstream/DnsUpstream.kt
+./app/src/main/java/com/adshield/app/upstream/DohPreset.kt
+./app/src/main/java/com/adshield/app/upstream/DohTransport.kt
+./app/src/main/java/com/adshield/app/upstream/OkHttpDohTransport.kt
+./app/src/main/java/com/adshield/app/upstream/UpstreamDnsClient.kt
+./app/src/main/java/com/adshield/app/vpn/AdShieldTileService.kt
+./app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+./app/src/main/java/com/adshield/app/vpn/DnsQueryProcessor.kt
+./app/src/main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
+./app/src/main/java/com/adshield/app/vpn/DnsTunEngine.kt
+./app/src/main/java/com/adshield/app/vpn/IpTcpResponseBuilder.kt
+./app/src/main/java/com/adshield/app/vpn/PrivateDnsDetector.kt
+./app/src/main/java/com/adshield/app/vpn/ProtectingSocketFactory.kt
+./app/src/main/java/com/adshield/app/vpn/VpnBootReceiver.kt
+./app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
+./app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
+./app/src/main/java/com/adshield/app/vpn/VpnTunConfig.kt
+./app/src/main/java/com/adshield/app/youtube/AccessibilityServiceState.kt
+./app/src/main/java/com/adshield/app/youtube/YouTubeAdNodeMatcher.kt
+./app/src/main/java/com/adshield/app/youtube/YouTubeAdSkipAccessibilityService.kt
+./app/src/main/java/com/adshield/app/youtube/YouTubeAdSkipController.kt
+./app/src/main/java/com/adshield/app/youtube/YouTubePreferences.kt
+./app/src/main/java/com/adshield/app/youtube/YouTubeUrlFilter.kt
+./app/src/main/java/com/adshield/app/youtube/YouTubeWebScripts.kt
+./app/src/main/res/drawable/ic_shield.xml
+./app/src/main/res/values-night/themes.xml
+./app/src/main/res/values/strings.xml
+./app/src/main/res/values/themes.xml
+./app/src/main/res/xml/youtube_ad_skip_service_config.xml
+./app/src/test/java/com/adshield/app/apps/AppListFilterTest.kt
+./app/src/test/java/com/adshield/app/dns/ChecksumsTest.kt
+./app/src/test/java/com/adshield/app/dns/DnsMessageParserTest.kt
+./app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+./app/src/test/java/com/adshield/app/dns/DnsTcpFramingTest.kt
+./app/src/test/java/com/adshield/app/dns/DnsTunPacketParserTest.kt
+./app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt
+./app/src/test/java/com/adshield/app/dns/IpPacketParserTest.kt
+./app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
+./app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
+./app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
+./app/src/test/java/com/adshield/app/filter/FilterListCatalogTest.kt
+./app/src/test/java/com/adshield/app/filter/FilterListStoreTest.kt
+./app/src/test/java/com/adshield/app/filter/FilterListUpdaterTest.kt
+./app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
+./app/src/test/java/com/adshield/app/filter/RuleSetAssemblerTest.kt
+./app/src/test/java/com/adshield/app/filter/SafeAllowlistTest.kt
+./app/src/test/java/com/adshield/app/filter/TestAssets.kt
+./app/src/test/java/com/adshield/app/filter/UserRuleSetTest.kt
+./app/src/test/java/com/adshield/app/log/QueryLogStoreTest.kt
+./app/src/test/java/com/adshield/app/MainActivityManifestTest.kt
+./app/src/test/java/com/adshield/app/upstream/ConnectivityWatchdogTest.kt
+./app/src/test/java/com/adshield/app/upstream/DnsResponseCacheTest.kt
+./app/src/test/java/com/adshield/app/upstream/DnsResponseMetaTest.kt
+./app/src/test/java/com/adshield/app/upstream/DohPresetTest.kt
+./app/src/test/java/com/adshield/app/upstream/OkHttpDohTransportTest.kt
+./app/src/test/java/com/adshield/app/upstream/UdpDnsUpstreamTest.kt
+./app/src/test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt
+./app/src/test/java/com/adshield/app/upstream/UpstreamTestData.kt
+./app/src/test/java/com/adshield/app/vpn/DnsQueryProcessorTest.kt
+./app/src/test/java/com/adshield/app/vpn/DnsTcpSessionManagerTest.kt
+./app/src/test/java/com/adshield/app/vpn/DnsTunEngineTest.kt
+./app/src/test/java/com/adshield/app/vpn/IpTcpResponseBuilderTest.kt
+./app/src/test/java/com/adshield/app/vpn/ProtectingSocketFactoryTest.kt
+./app/src/test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
+./app/src/test/java/com/adshield/app/vpn/VpnTestData.kt
+./app/src/test/java/com/adshield/app/vpn/VpnTunConfigTest.kt
+./app/src/test/java/com/adshield/app/youtube/AccessibilityServiceMatcherTest.kt
+./app/src/test/java/com/adshield/app/youtube/YouTubeAdSkipControllerTest.kt
+./app/src/test/java/com/adshield/app/youtube/YouTubeUrlFilterTest.kt
+./app/src/test/java/com/adshield/app/youtube/YouTubeWebScriptsTest.kt
+./build.gradle.kts
+./.gitignore
+./gpay.png
+./gradle.properties
+./gradlew
+./gradlew.bat
+./gradle/wrapper/gradle-wrapper.jar
+./gradle/wrapper/gradle-wrapper.properties
+./local.properties
+./.loop-logs/beat_01.log
+./.loop-logs/beat_02_fallback.log
+./.loop-logs/beat_02.log
+./.loop-logs/beat_03.log
+./.loop-logs/beat_04.log
+./.loop-logs/beat_05.log
+./screenshot1.png
+./screenshot2.png
+./scripts/loop.sh
+./scripts/verify.sh
+./settings.gradle.kts
+./SPEC.md
+./STATE.md
 > build · subq-savant-1.4-free
-[0m$ [0mfind app/src -type f | sort | sed 's|app/src/||' && echo "---BUILD---" && cat app/build.gradle.kts && echo "---MANIFEST---" && cat app/src/main/AndroidManifest.xml
-main/AndroidManifest.xml
-main/assets/default_blocklist.txt
-main/assets/safe_allowlist.txt
-main/java/com/adshield/app/apps/InstalledApps.kt
-main/java/com/adshield/app/dns/Checksums.kt
-main/java/com/adshield/app/dns/DnsMessageParser.kt
-main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
-main/java/com/adshield/app/dns/DnsTcpFraming.kt
-main/java/com/adshield/app/dns/DnsTunPacketParser.kt
-main/java/com/adshield/app/dns/DnsTypes.kt
-main/java/com/adshield/app/dns/IpPacketParser.kt
-main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt
-main/java/com/adshield/app/dns/ParsedIpPacket.kt
-main/java/com/adshield/app/filter/DomainFilterEngine.kt
-main/java/com/adshield/app/filter/DomainNormalizer.kt
-main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-main/java/com/adshield/app/filter/FilterListCatalog.kt
-main/java/com/adshield/app/filter/FilterListManager.kt
-main/java/com/adshield/app/filter/FilterListPreferences.kt
-main/java/com/adshield/app/filter/FilterListStore.kt
-main/java/com/adshield/app/filter/FilterListUpdater.kt
-main/java/com/adshield/app/filter/FilterRuleParser.kt
-main/java/com/adshield/app/filter/FilterRuleProvider.kt
-main/java/com/adshield/app/filter/FilterRuleSet.kt
-main/java/com/adshield/app/filter/FilterUpdateScheduler.kt
-main/java/com/adshield/app/filter/FilterUpdateWorker.kt
-main/java/com/adshield/app/filter/ImmutableSafeAllowlist.kt
-main/java/com/adshield/app/filter/RuleSetAssembler.kt
-main/java/com/adshield/app/filter/UserRuleSet.kt
-main/java/com/adshield/app/filter/UserRulesRepository.kt
-main/java/com/adshield/app/log/QueryLog.kt
-main/java/com/adshield/app/MainActivity.kt
-main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
-main/java/com/adshield/app/ui/AdShieldApp.kt
-main/java/com/adshield/app/ui/AppsScreen.kt
-main/java/com/adshield/app/ui/AppTab.kt
-main/java/com/adshield/app/ui/Components.kt
-main/java/com/adshield/app/ui/DashboardScreen.kt
-main/java/com/adshield/app/ui/ListsScreen.kt
-main/java/com/adshield/app/ui/LogsScreen.kt
-main/java/com/adshield/app/ui/Theme.kt
-main/java/com/adshield/app/ui/YouTubeScreen.kt
-main/java/com/adshield/app/upstream/CaptivePortalMonitor.kt
-main/java/com/adshield/app/upstream/ConnectivityWatchdog.kt
-main/java/com/adshield/app/upstream/DnsResponseCache.kt
-main/java/com/adshield/app/upstream/DnsResponseMeta.kt
-main/java/com/adshield/app/upstream/DnsUpstream.kt
-main/java/com/adshield/app/upstream/DohPreset.kt
-main/java/com/adshield/app/upstream/DohTransport.kt
-main/java/com/adshield/app/upstream/OkHttpDohTransport.kt
-main/java/com/adshield/app/upstream/UpstreamDnsClient.kt
-main/java/com/adshield/app/vpn/AdShieldTileService.kt
-main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-main/java/com/adshield/app/vpn/DnsQueryProcessor.kt
-main/java/com/adshield/app/vpn/DnsTcpSessionManager.kt
-main/java/com/adshield/app/vpn/DnsTunEngine.kt
-main/java/com/adshield/app/vpn/IpTcpResponseBuilder.kt
-main/java/com/adshield/app/vpn/PrivateDnsDetector.kt
-main/java/com/adshield/app/vpn/ProtectingSocketFactory.kt
-main/java/com/adshield/app/vpn/VpnBootReceiver.kt
-main/java/com/adshield/app/vpn/VpnPreferences.kt
-main/java/com/adshield/app/vpn/VpnStatus.kt
-main/java/com/adshield/app/vpn/VpnTunConfig.kt
-main/java/com/adshield/app/youtube/AccessibilityServiceState.kt
-main/java/com/adshield/app/youtube/YouTubeAdNodeMatcher.kt
-main/java/com/adshield/app/youtube/YouTubeAdSkipAccessibilityService.kt
-main/java/com/adshield/app/youtube/YouTubeAdSkipController.kt
-main/java/com/adshield/app/youtube/YouTubePreferences.kt
-main/java/com/adshield/app/youtube/YouTubeUrlFilter.kt
-main/java/com/adshield/app/youtube/YouTubeWebScripts.kt
-main/res/drawable/ic_shield.xml
-main/res/values/strings.xml
-main/res/values/themes.xml
-main/res/xml/youtube_ad_skip_service_config.xml
-test/java/com/adshield/app/apps/AppListFilterTest.kt
-test/java/com/adshield/app/dns/ChecksumsTest.kt
-test/java/com/adshield/app/dns/DnsMessageParserTest.kt
-test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-test/java/com/adshield/app/dns/DnsTcpFramingTest.kt
-test/java/com/adshield/app/dns/DnsTunPacketParserTest.kt
-test/java/com/adshield/app/dns/DnsWireTestData.kt
-test/java/com/adshield/app/dns/IpPacketParserTest.kt
-test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
-test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
-test/java/com/adshield/app/filter/FilterListStoreTest.kt
-test/java/com/adshield/app/filter/FilterListUpdaterTest.kt
-test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-test/java/com/adshield/app/filter/RuleSetAssemblerTest.kt
-test/java/com/adshield/app/filter/SafeAllowlistTest.kt
-test/java/com/adshield/app/filter/TestAssets.kt
-test/java/com/adshield/app/filter/UserRuleSetTest.kt
-test/java/com/adshield/app/log/QueryLogStoreTest.kt
-test/java/com/adshield/app/upstream/ConnectivityWatchdogTest.kt
-test/java/com/adshield/app/upstream/DnsResponseCacheTest.kt
-test/java/com/adshield/app/upstream/DnsResponseMetaTest.kt
-test/java/com/adshield/app/upstream/DohPresetTest.kt
-test/java/com/adshield/app/upstream/OkHttpDohTransportTest.kt
-test/java/com/adshield/app/upstream/UdpDnsUpstreamTest.kt
-test/java/com/adshield/app/upstream/UpstreamDnsClientTest.kt
-test/java/com/adshield/app/upstream/UpstreamTestData.kt
-test/java/com/adshield/app/vpn/DnsQueryProcessorTest.kt
-test/java/com/adshield/app/vpn/DnsTcpSessionManagerTest.kt
-test/java/com/adshield/app/vpn/DnsTunEngineTest.kt
-test/java/com/adshield/app/vpn/IpTcpResponseBuilderTest.kt
-test/java/com/adshield/app/vpn/ProtectingSocketFactoryTest.kt
-test/java/com/adshield/app/vpn/VpnStatusHolderTest.kt
-test/java/com/adshield/app/vpn/VpnTestData.kt
-test/java/com/adshield/app/vpn/VpnTunConfigTest.kt
-test/java/com/adshield/app/youtube/AccessibilityServiceMatcherTest.kt
-test/java/com/adshield/app/youtube/YouTubeAdSkipControllerTest.kt
-test/java/com/adshield/app/youtube/YouTubeUrlFilterTest.kt
-test/java/com/adshield/app/youtube/YouTubeWebScriptsTest.kt
----BUILD---
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
-
-android {
-    namespace = "com.adshield.app"
-    compileSdk = 35
-
-    defaultConfig {
-        applicationId = "com.adshield.app"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
-        }
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
-    }
-
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
-
-    testOptions {
-        unitTests.isReturnDefaultValues = true
-    }
-
-    packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
-    }
-}
-
-dependencies {
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.activity:activity-compose:1.10.1")
-
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("androidx.work:work-runtime-ktx:2.10.1")
-
-    implementation(platform("androidx.compose:compose-bom:2025.04.01"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
-
-    debugImplementation("androidx.compose.ui:ui-tooling")
-
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-}
----MANIFEST---
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
-
-    <application
-        android:allowBackup="true"
-        android:icon="@drawable/ic_shield"
-        android:label="@string/app_name"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.AdShield">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <service
-            android:name=".vpn.AdShieldVpnService"
-            android:exported="true"
-            android:foregroundServiceType="systemExempted"
-            android:permission="android.permission.BIND_VPN_SERVICE">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".vpn.AdShieldTileService"
-            android:exported="true"
-            android:icon="@drawable/ic_shield"
-            android:label="@string/tile_label"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".youtube.YouTubeAdSkipAccessibilityService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/youtube_ad_skip_service_config" />
-        </service>
-
-        <receiver
-            android:name=".vpn.VpnBootReceiver"
-            android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
-    </application>
-
-</manifest>
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/MainActivity.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt 
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterListCatalog.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterListManager.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterListUpdater.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterListStore.kt 
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt 
+[0m→ [0mRead app/src/main/AndroidManifest.xml 
+[0m→ [0mRead app/src/main/res/values/strings.xml 
 [0m→ [0mRead app/src/main/java/com/adshield/app/ui/AdShieldApp.kt 
 [0m→ [0mRead app/src/main/java/com/adshield/app/ui/DashboardScreen.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/ui/AppTab.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/apps/InstalledApps.kt 
 > build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/vpn/DnsQueryProcessor.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterRuleProvider.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/RuleSetAssembler.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/MainActivity.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt 
+> build · subq-savant-1.4-free
+[0m✱ [0mGrep "youtube|YouTube" [90min app/src · 176 matches[0m
+[0m→ [0mRead app/src/test/java/com/adshield/app/MainActivityManifestTest.kt 
+[0m→ [0mRead app/src/test/java/com/adshield/app/apps/AppListFilterTest.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/build.gradle.kts 
+[0m→ [0mRead app/src/main/java/com/adshield/app/ui/AppsScreen.kt 
 [0m→ [0mRead app/src/main/java/com/adshield/app/ui/Components.kt 
+[0m→ [0mRead app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt 
+> build · subq-savant-1.4-free
+[0m✱ [0mGrep "youtube|YouTube" [90min app/src/main/assets · 0 matches[0m
+[0m✱ [0mGrep "youtube|YouTube" [90min app/src/main/java/com/adshield/app/vpn · 0 matches[0m
 [0m→ [0mRead app/src/main/java/com/adshield/app/ui/Theme.kt 
 > build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/ui/LogsScreen.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/ui/ListsScreen.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/ui/AppsScreen.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTypes.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt 
+[0m$ [0mrm -rf app/src/main/java/com/adshield/app/youtube app/src/test/java/com/adshield/app/youtube && rm -f app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt app/src/main/res/xml/youtube_ad_skip_service_config.xml && rmdir app/src/main/res/xml 2>/dev/null || true
+(no output, exit code 0)
 > build · subq-savant-1.4-free
-[0m→ [0mRead app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt 
-[0m→ [0mRead app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt 
-[0m→ [0mRead app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt 
-[0m$ [0mwc -l app/src/main/assets/*.txt && head -20 app/src/main/assets/default_blocklist.txt && echo '---SAFE---' && head -30 app/src/main/assets/safe_allowlist.txt && echo '---GIT---' && git log --oneline -5 && git status --short
-54 app/src/main/assets/default_blocklist.txt
-  38 app/src/main/assets/safe_allowlist.txt
-  92 total
-# AdShield bundled blocklist (ads / trackers / telemetry).
-# A domain also blocks all of its subdomains. Both hosts format and AdGuard
-# domain rules are accepted by the parser.
-
-# --- Ad networks / exchanges ---
-doubleclick.net
-googleadservices.com
-googlesyndication.com
-adservice.google.com
-2mdn.net
-adnxs.com
-adsrvr.org
-amazon-adsystem.com
-applovin.com
-casalemedia.com
-criteo.com
-criteo.net
-inmobi.com
-media.net
-moatads.com
----SAFE---
-# AdShield bundled safe allowlist.
-#
-# These entries are IMMUTABLE at runtime: neither the user nor a remote
-# blocklist can override them. Keep this list limited to connectivity checks,
-# OS updates and critical banking/UPI/auth endpoints. Format is one domain per
-# line; a domain also covers all of its subdomains.
-
-# --- Captive portal / connectivity checks ---
-connectivitycheck.gstatic.com
-connectivitycheck.android.com
-clients3.google.com
-clients4.google.com
-
-# --- OS updates, Play services and app delivery ---
-android.googleapis.com
-update.googleapis.com
-play.googleapis.com
-dl.google.com
-
-# --- Google account authentication ---
-accounts.google.com
-
-# --- DNS resolvers needed to bootstrap the tunnel ---
-one.one.one.one
-cloudflare-dns.com
-dns.google
-
-# --- Banking / UPI / payments (must never be filtered) ---
-npci.org.in
-onlinesbi.sbi
----GIT---
-79ff190 feat(spec): add M7 high-coverage blocklists, YouTube fullscreen fix, and UI/UX polish
-77617bc chore(loop): beat 5 — final verified build (M1-M6)
-d1b4ed5 chore(loop): beat 4 checkpoint (M6 via opencode/subq-savant-1.4-free)
-44a96ca chore(loop): beat 3 checkpoint (M5 via opencode/subq-savant-1.4-free)
-51ed4db chore(loop): beat 2 checkpoint (M4 via opencode/subq-savant-1.4-free)
- M .loop-logs/beat_01.log
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/test/java/com/adshield/app/filter/TestAssets.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/vpn/VpnStatus.kt 
-> build · subq-savant-1.4-free
-Let me check the baseline build before changing anything.
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./scripts/verify.sh 2>&1 | tail -40
-=== [1/4] Checking Anti-Brick & Privacy Static Invariants ===
-=== [2/4] Building Debug APK ===
-./scripts/verify.sh: line 74: syntax error: unexpected end of file
-> build · subq-savant-1.4-free
-[0m$ [0mcat -n scripts/verify.sh
-1	#!/usr/bin/env bash
-     2	set -euo pipefail
-     3	
-     4	FINAL_MODE=false
-     5	[[ "${1:-}" == "--final" ]] && FINAL_MODE=true
-     6	
-     7	echo "=== [1/4] Checking Anti-Brick & Privacy Static Invariants ==="
-     8	if [ -d "app/src/main" ]; then
-     9	  # Forbid full-tunnel routing (0.0.0.0/0 or ::/0)
-    10	  if grep -rnE 'addRoute\s*\(\s*"0\.0\.0\.0"\s*,\s*0\s*\)|addRoute\s*\(\s*"::"\s*,\s*0\s*\)' app/src/main; then
-    11	    echo "FAIL: Full-tunnel route detected! Must use DNS-only routing."
-    12	    exit 1
-    13	  fi
-    14	
-    15	  # If VpnService exists, enforce self-exclusion
-    16	  if grep -rl "VpnService" app/src/main >/dev/null 2>&1; then
-    17	    if ! grep -rn "addDisallowedApplication" app/src/main >/dev/null 2>&1; then
-    18	      echo "FAIL: VpnService present without addDisallowedApplication() self-exclusion!"
-    19	      exit 1
-    20	    fi
-    21	  fi
-    22	
-    23	  # If AccessibilityService exists, enforce package scoping to YouTube
-    24	  if grep -rl "AccessibilityService" app/src/main >/dev/null 2>&1; then
-    25	    if ! grep -rn "com.google.android.youtube" app/src/main/res/xml >/dev/null 2>&1; then
-    26	      echo "FAIL: AccessibilityService present without android:packageNames scoped to YouTube in res/xml!"
-    27	      exit 1
-    28	    fi
-    29	  fi
-    30	fi
-    31	
-    32	# Check M7 MainActivity configChanges when M7 is active
-    33	  if grep -q "M7" STATE.md && grep -q "STATUS: COMPLETE" STATE.md; then
-    34	    if ! grep -q "configChanges" app/src/main/AndroidManifest.xml; then
-    35	      echo "FAIL: MainActivity missing android:configChanges for YouTube fullscreen rotation!"
-    36	      exit 1
-    37	    fi
-    38	  fi
-    39	
-    40	echo "=== [2/4] Building Debug APK ==="
-    41	if [ ! -f "./gradlew" ]; then
-    42	  echo "FAIL: ./gradlew missing."
-    43	  exit 1
-    44	chmod +x ./gradlew
-    45	./gradlew assembleDebug --no-daemon
-    46	
-    47	echo "=== [3/4] Running JVM Unit Tests ==="
-    48	./gradlew testDebugUnitTest --no-daemon
-    49	
-    50	echo "=== [4/4] Final Artifact & Component Checks ==="
-    51	if [ "$FINAL_MODE" = true ]; then
-    52	  APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-    53	  if [ ! -f "$APK_PATH" ]; then
-    54	    echo "FAIL: Expected APK not found at $APK_PATH"
-    55	    exit 1
-    56	  fi
-    57	  for req in \
-    58	    "AdShieldVpnService" \
-    59	    "DomainFilterEngine" \
-    60	    "UpstreamDnsClient" \
-    61	    "ConnectivityWatchdog" \
-    62	    "YouTubeAdSkipAccessibilityService" \
-    63	    "YouTubeAdSkipController" \
-    64	    "AdFreeYouTubeScreen" \
-    65	    "YouTubeUrlFilter"; do
-    66	    if ! grep -rn "$req" app/src/main >/dev/null 2>&1; then
-    67	      echo "FAIL: Missing required component: $req"
-    68	      exit 1
-    69	    fi
-    70	  done
-    71	  echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
-    72	else
-    73	  echo "PASS: Milestone checks succeeded."
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/ui/AppTab.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterRuleSet.kt 
-[0m→ [0mRead app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/youtube/YouTubeUrlFilter.kt 
-> build · subq-savant-1.4-free
-The baseline reveals `scripts/verify.sh` is malformed (missing `fi`), so it can't run. I'll fix that first, then implement M7.
-[0m← [0mEdit scripts/verify.sh
-Index: scripts/verify.sh
+[0m← [0mEdit app/src/main/AndroidManifest.xml
+Index: app/src/main/AndroidManifest.xml
 ===================================================================
---- scripts/verify.sh
-+++ scripts/verify.sh
-@@ -40,8 +40,9 @@
- echo "=== [2/4] Building Debug APK ==="
- if [ ! -f "./gradlew" ]; then
-   echo "FAIL: ./gradlew missing."
-   exit 1
-+fi
- chmod +x ./gradlew
- ./gradlew assembleDebug --no-daemon
+--- app/src/main/AndroidManifest.xml
++++ app/src/main/AndroidManifest.xml
+@@ -53,21 +53,8 @@
+                 <action android:name="android.service.quicksettings.action.QS_TILE" />
+             </intent-filter>
+         </service>
  
- echo "=== [3/4] Running JVM Unit Tests ==="
+-        <service
+-            android:name=".youtube.YouTubeAdSkipAccessibilityService"
+-            android:exported="true"
+-            android:label="@string/app_name"
+-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+-            <intent-filter>
+-                <action android:name="android.accessibilityservice.AccessibilityService" />
+-            </intent-filter>
+-            <meta-data
+-                android:name="android.accessibilityservice"
+-                android:resource="@xml/youtube_ad_skip_service_config" />
+-        </service>
+-
+         <receiver
+             android:name=".vpn.VpnBootReceiver"
+             android:enabled="true"
+             android:exported="false">
 
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-Index: app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
+[0m← [0mEdit app/src/main/res/values/strings.xml
+Index: app/src/main/res/values/strings.xml
 ===================================================================
---- app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-+++ app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-@@ -16,8 +16,11 @@
-     private val LABEL = Regex("[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?")
+--- app/src/main/res/values/strings.xml
++++ app/src/main/res/values/strings.xml
+@@ -12,10 +12,8 @@
+     <string name="action_resume">Resume</string>
  
-     fun normalize(raw: String): String? {
-         var value = raw.trim().lowercase(Locale.ROOT)
-+        // Wildcard entries (`*.ads.example.com`) mean "this domain and every
-+        // subdomain", which is exactly how the suffix matcher already works.
-+        while (value.startsWith("*.")) value = value.removePrefix("*.")
-         value = value.removePrefix(".").removeSuffix(".")
-         if (value.isEmpty() || value.length > MAX_DOMAIN_LENGTH) return null
-         if (value.any { it == '/' || it == '*' || it == ':' || it == '|' || it == '^' || it == ' ' }) {
-             return null
+     <string name="tile_label">AdShield</string>
+ 
+-    <string name="accessibility_service_description">Skips and mutes ads in the official YouTube app. Only YouTube is ever inspected, and your media volume is restored afterwards.</string>
+-
+     <string name="dashboard_title">AdShield</string>
+     <string name="dashboard_status_running">Protection is on</string>
+     <string name="dashboard_status_stopped">Protection is off</string>
+     <string name="dashboard_start">Start protection</string>
 
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/FilterListCatalog.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/filter/FilterListCatalog.kt
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
-Index: app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
-+++ app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
-@@ -8,9 +8,12 @@
-     private val prefs = context.applicationContext
-         .getSharedPreferences(NAME, Context.MODE_PRIVATE)
- 
-     var enabledIds: Set<String>
--        get() = prefs.getStringSet(KEY_ENABLED, null)?.toSet() ?: emptySet()
-+        // `null` means "never configured": start with the high-coverage
-+        // defaults. An explicitly stored empty set still means "none".
-+        get() = prefs.getStringSet(KEY_ENABLED, null)?.toSet()
-+            ?: FilterListCatalog.DEFAULT_ENABLED
-         set(value) = prefs.edit().putStringSet(KEY_ENABLED, value.toSet()).apply()
- 
-     fun isEnabled(id: String): Boolean = id in enabledIds
- 
-
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-Index: app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-+++ app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-@@ -27,8 +27,14 @@
-     /** Number of rules skipped because they were not supported. */
-     val ignoredRuleCount: Int =
-         blocklist.ignored + userBlocklist.ignored + userAllowlist.ignored
- 
-+    /** Number of active rules loaded into the tries (block + exception + user). */
-+    val ruleCount: Int =
-+        blocklist.blocked.size + blocklist.exceptions.size +
-+            userBlocklist.blocked.size + userBlocklist.exceptions.size +
-+            userAllowlist.blocked.size + userAllowlist.exceptions.size
-+
-     fun evaluate(rawDomain: String): FilterDecision {
-         val domain = DomainNormalizer.normalize(rawDomain)
-             ?: return FilterDecision(blocked = false, reason = FilterDecision.Reason.NO_MATCH)
- 
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
-Index: app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
-===================================================================
---- app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
-+++ app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
-@@ -31,8 +31,9 @@
-     val pauseReason: PauseReason? = null,
-     val captivePortalActive: Boolean = false,
-     val failOpen: Boolean = false,
-     val privateDnsActive: Boolean = false,
-+    val activeRuleCount: Int = 0,
-     val blockedQueries: Long = 0,
-     val allowedQueries: Long = 0,
-     val failedQueries: Long = 0,
- ) {
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
-Index: app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
-===================================================================
---- app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
-+++ app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
-@@ -74,8 +74,12 @@
-     fun onPrivateDnsState(active: Boolean) {
-         _status.update { it.copy(privateDnsActive = active) }
-     }
- 
-+    fun onRuleCount(count: Int) {
-+        _status.update { it.copy(activeRuleCount = count) }
-+    }
-+
-     fun recordBlocked() {
-         _status.update { it.copy(blockedQueries = it.blockedQueries + 1) }
-     }
- 
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-Index: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-===================================================================
---- app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-+++ app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-@@ -152,8 +152,14 @@
-         scope.launch {
-             try {
-                 initialize()
-                 establishTun()
-+                // First VPN start with only the bundled fallback list: pull the
-+                // high-coverage remote lists in the background. The engine keeps
-+                // using the bundled rules until the next pipeline rebuild.
-+                runCatching {
-+                    FilterListManager(applicationContext).ensureInitialSync()
-+                }
-             } catch (e: CancellationException) {
-                 throw e
-             } catch (e: Exception) {
-                 Log.e(TAG, "Could not start protection", e)
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-Index: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-===================================================================
---- app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-+++ app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-@@ -17,8 +17,9 @@
- import androidx.core.app.NotificationCompat
- import com.adshield.app.MainActivity
- import com.adshield.app.R
- import com.adshield.app.filter.DomainFilterEngine
-+import com.adshield.app.filter.FilterListManager
- import com.adshield.app.filter.FilterRuleProvider
- import com.adshield.app.log.QueryLogOutcome
- import com.adshield.app.log.QueryLogRepository
- import com.adshield.app.upstream.CaptivePortalMonitor
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-Index: app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-===================================================================
---- app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-+++ app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
-@@ -176,8 +176,9 @@
-     private fun initialize() {
-         if (initialised.get()) return
- 
-         val filterEngine = DomainFilterEngine(FilterRuleProvider(this).build())
-+        statusHolder.onRuleCount(filterEngine.ruleCount)
- 
-         val watchdog = ConnectivityWatchdog()
-         this.watchdog = watchdog
- 
-
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
-> build · subq-savant-1.4-free
-Now the YouTube WebView controller that survives tab switches:
-[0m← [0mWrite app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
-Created file successfully: app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
-Index: app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
-+++ app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
-@@ -27,9 +27,8 @@
- import androidx.compose.ui.unit.dp
- import androidx.compose.ui.viewinterop.AndroidView
- import com.adshield.app.filter.DomainFilterEngine
- import com.adshield.app.filter.FilterRuleProvider
--import com.adshield.app.youtube.YouTubeWebScripts
- 
- /**
-  * Built-in ad-free YouTube tab (Mode B).
-  *
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
-Index: app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
-+++ app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
-@@ -24,8 +24,9 @@
- fun YouTubeScreen(
-     accessibilityEnabled: Boolean,
-     autoSkipEnabled: Boolean,
-     autoMuteEnabled: Boolean,
-+    controller: YouTubeWebController,
-     onAutoSkipChanged: (Boolean) -> Unit,
-     onAutoMuteChanged: (Boolean) -> Unit,
-     onOpenAccessibilitySettings: () -> Unit,
-     modifier: Modifier = Modifier,
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
-Index: app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
-+++ app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
-@@ -106,8 +106,9 @@
-             }
-         }
- 
-         AdFreeYouTubeScreen(
-+            controller = controller,
-             modifier = Modifier.weight(1f),
-         )
-     }
- }
-
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/ui/Components.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/ui/Components.kt
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+[0m← [0mWrite app/src/main/java/com/adshield/app/ui/AppTab.kt
+Wrote file successfully: app/src/main/java/com/adshield/app/ui/AppTab.kt
 > build · subq-savant-1.4-free
 [0m← [0mWrite app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
 Wrote file successfully: app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
 > build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/ui/ListsScreen.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/ui/ListsScreen.kt
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/MainActivity.kt
-Index: app/src/main/java/com/adshield/app/MainActivity.kt
+[0m← [0mEdit app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+Index: app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
 ===================================================================
---- app/src/main/java/com/adshield/app/MainActivity.kt
-+++ app/src/main/java/com/adshield/app/MainActivity.kt
-@@ -8,14 +8,16 @@
- import android.os.Build
- import android.os.Bundle
- import androidx.activity.ComponentActivity
- import androidx.activity.compose.setContent
-+import androidx.activity.enableEdgeToEdge
- import androidx.activity.result.contract.ActivityResultContracts
- import androidx.compose.runtime.collectAsState
- import androidx.compose.runtime.getValue
- import androidx.compose.runtime.mutableStateOf
- import androidx.compose.runtime.setValue
- import androidx.core.content.ContextCompat
-+import androidx.lifecycle.lifecycleScope
- import com.adshield.app.apps.InstalledAppsRepository
- import com.adshield.app.filter.FilterListManager
- import com.adshield.app.filter.FilterUpdateScheduler
- import com.adshield.app.filter.UserRuleSet
+--- app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
++++ app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+@@ -45,20 +45,14 @@
+     status: VpnStatus,
+     privateDnsActive: Boolean,
+     dohPreset: DohPreset,
+     autoStartOnBoot: Boolean,
+-    accessibilityEnabled: Boolean,
+-    autoSkipEnabled: Boolean,
+-    autoMuteEnabled: Boolean,
+     activeRuleCount: Int,
+     syncing: Boolean,
+     chromeSecureDnsTipVisible: Boolean,
+     onToggleProtection: () -> Unit,
+     onDohPresetSelected: (DohPreset) -> Unit,
+     onAutoStartChanged: (Boolean) -> Unit,
+-    onAutoSkipChanged: (Boolean) -> Unit,
+-    onAutoMuteChanged: (Boolean) -> Unit,
+-    onOpenAccessibilitySettings: () -> Unit,
+     onDismissChromeSecureDnsTip: () -> Unit,
+ ) {
+     LazyColumn(
+         modifier = Modifier.fillMaxSize(),
 
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/MainActivity.kt
-Index: app/src/main/java/com/adshield/app/MainActivity.kt
+[0m← [0mEdit app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+Index: app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
 ===================================================================
---- app/src/main/java/com/adshield/app/MainActivity.kt
-+++ app/src/main/java/com/adshield/app/MainActivity.kt
-@@ -49,8 +49,9 @@
-     private var dohPreset by mutableStateOf(DohPreset.CLOUDFLARE)
-     private var autoStartOnBoot by mutableStateOf(false)
-     private var autoSkipEnabled by mutableStateOf(true)
-     private var autoMuteEnabled by mutableStateOf(true)
-+    private var chromeSecureDnsTipVisible by mutableStateOf(true)
- 
-     private val vpnPermissionLauncher = registerForActivityResult(
-         ActivityResultContracts.StartActivityForResult(),
-     ) { result ->
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/MainActivity.kt
-Index: app/src/main/java/com/adshield/app/MainActivity.kt
-===================================================================
---- app/src/main/java/com/adshield/app/MainActivity.kt
-+++ app/src/main/java/com/adshield/app/MainActivity.kt
-@@ -63,8 +63,9 @@
-     ) { }
- 
-     override fun onCreate(savedInstanceState: Bundle?) {
-         super.onCreate(savedInstanceState)
-+        enableEdgeToEdge()
- 
-         preferences = VpnPreferences(this)
-         userRules = UserRulesRepository(this)
-         youtubePreferences = YouTubePreferences(this)
-@@ -76,15 +77,17 @@
-         dohPreset = preferences.dohPreset
-         autoStartOnBoot = preferences.autoStartOnBoot
-         autoSkipEnabled = youtubePreferences.autoSkipEnabled
-         autoMuteEnabled = youtubePreferences.autoMuteEnabled
-+        chromeSecureDnsTipVisible = !preferences.chromeSecureDnsTipDismissed
-         privateDnsActive = isPrivateDnsActive()
-         accessibilityEnabled = isAccessibilityEnabled()
- 
-         setContent {
-             AdShieldTheme {
-                 val status by VpnStatusRepository.holder.status.collectAsState()
-                 val logEntries by QueryLogRepository.store.entries.collectAsState()
-+                val syncState by listManager.syncState.collectAsState()
- 
-                 AdShieldApp(
-                     status = status,
-                     privateDnsActive = privateDnsActive || status.privateDnsActive,
-@@ -95,8 +98,10 @@
-                     userRules = userRuleSet,
-                     accessibilityEnabled = accessibilityEnabled,
-                     autoSkipEnabled = autoSkipEnabled,
-                     autoMuteEnabled = autoMuteEnabled,
-+                    syncState = syncState,
-+                    chromeSecureDnsTipVisible = chromeSecureDnsTipVisible,
-                     appsRepository = appsRepository,
-                     listManager = listManager,
-                     onToggleProtection = { toggleProtection(status) },
-                     onDohPresetSelected = ::selectDohPreset,
-@@ -114,8 +119,12 @@
-                     },
-                     onOpenAccessibilitySettings = {
-                         AccessibilityServiceState.openSettings(this)
-                     },
-+                    onDismissChromeSecureDnsTip = {
-+                        preferences.chromeSecureDnsTipDismissed = true
-+                        chromeSecureDnsTipVisible = false
-+                    },
-                     onAllowDomain = ::allowDomain,
-                     onBlockDomain = ::blockDomain,
-                     onClearLog = { QueryLogRepository.store.clear() },
-                     onBypassChanged = ::setBypass,
-@@ -124,8 +133,11 @@
-             }
+--- app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
++++ app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+@@ -166,51 +166,8 @@
+             item { ChromeSecureDnsTip(onDismiss = onDismissChromeSecureDnsTip) }
          }
  
-         FilterUpdateScheduler.schedule(this)
-+        // First launch: the bundled list is only a fallback, so pull the
-+        // high-coverage remote lists once in the background.
-+        lifecycleScope.launch { listManager.ensureInitialSync() }
-         requestNotificationPermission()
-     }
- 
-     override fun onResume() {
+         item {
+-            ExpandableStatusCard(
+-                title = "YouTube Auto-Skip",
+-                status = buildString {
+-                    append(if (autoSkipEnabled) "Skip ON" else "Skip OFF")
+-                    append(" · ")
+-                    append(if (autoMuteEnabled) "Mute ON" else "Mute OFF")
+-                    append(" · ")
+-                    append(if (accessibilityEnabled) "Service ON" else "Service OFF")
+-                },
+-                statusColor = if (accessibilityEnabled) {
+-                    MaterialTheme.colorScheme.primary
+-                } else {
+-                    MaterialTheme.colorScheme.onSurfaceVariant
+-                },
+-            ) {
+-                SwitchRow(
+-                    title = "Auto-skip ads",
+-                    subtitle = "Clicks Skip as soon as the button appears",
+-                    checked = autoSkipEnabled,
+-                    onCheckedChange = onAutoSkipChanged,
+-                )
+-                SwitchRow(
+-                    title = "Auto-mute ads",
+-                    subtitle = "Mutes during an ad and restores your exact volume",
+-                    checked = autoMuteEnabled,
+-                    onCheckedChange = onAutoMuteChanged,
+-                )
+-                Text(
+-                    text = if (accessibilityEnabled) {
+-                        "Accessibility service is enabled for YouTube only."
+-                    } else {
+-                        "Enable the Accessibility service to use Auto-Skip."
+-                    },
+-                    style = MaterialTheme.typography.bodySmall,
+-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                )
+-                Button(onClick = onOpenAccessibilitySettings) {
+-                    Text("Accessibility settings")
+-                }
+-            }
+-        }
+-
+-        item {
+             Card(modifier = Modifier.fillMaxWidth()) {
+                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                     SwitchRow(
+                         title = "Start on boot",
+
+[0m← [0mEdit app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+Index: app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+===================================================================
+--- app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
++++ app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
+@@ -19,9 +19,8 @@
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Info
+-import androidx.compose.material3.Button
+ import androidx.compose.material3.Card
+ import androidx.compose.material3.CardDefaults
+ import androidx.compose.material3.FilterChip
+ import androidx.compose.material3.Icon
 
 > build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/MainActivity.kt
-Index: app/src/main/java/com/adshield/app/MainActivity.kt
-===================================================================
---- app/src/main/java/com/adshield/app/MainActivity.kt
-+++ app/src/main/java/com/adshield/app/MainActivity.kt
-@@ -32,8 +32,9 @@
- import com.adshield.app.vpn.VpnStatus
- import com.adshield.app.vpn.VpnStatusRepository
- import com.adshield.app.youtube.AccessibilityServiceState
- import com.adshield.app.youtube.YouTubePreferences
-+import kotlinx.coroutines.launch
- 
- class MainActivity : ComponentActivity() {
- 
-     private lateinit var preferences: VpnPreferences
-
+[0m✱ [0mGrep "bypass|addDisallowedApplication|NameNotFound" [90min app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt · 6 matches[0m
+> build · subq-savant-1.4-free
+[0m$ [0mgrep -inE '(^|[ .])(vimeo|dailymotion|googlevideo|youtube|ytimg)\.com' app/src/main/assets/default_blocklist.txt | head -20; echo "---safe---"; grep -inE 'youtube|googlevideo|vimeo' app/src/main/assets/safe_allowlist.txt | head
+---safe---
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/apps/DefaultBypassPackages.kt
+Created file successfully: app/src/main/java/com/adshield/app/apps/DefaultBypassPackages.kt
+[0m← [0mWrite app/src/main/java/com/adshield/app/MainActivity.kt
+Wrote file successfully: app/src/main/java/com/adshield/app/MainActivity.kt
 > build · subq-savant-1.4-free
 [0m← [0mEdit app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
 Index: app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
@@ -961,28 +346,28 @@ Index: app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
          get() = prefs.getStringSet(KEY_BYPASS_PACKAGES, emptySet())?.toSet() ?: emptySet()
          set(value) = prefs.edit().putStringSet(KEY_BYPASS_PACKAGES, value.toSet()).apply()
  
-+    /** The Chrome secure-DNS tip stays dismissed across launches. */
-+    var chromeSecureDnsTipDismissed: Boolean
-+        get() = prefs.getBoolean(KEY_CHROME_DNS_TIP_DISMISSED, false)
-+        set(value) = prefs.edit().putBoolean(KEY_CHROME_DNS_TIP_DISMISSED, value).apply()
++    /** Whether UPI/banking defaults were already seeded into [bypassPackages]. */
++    var bypassDefaultsSeeded: Boolean
++        get() = prefs.getBoolean(KEY_BYPASS_DEFAULTS_SEEDED, false)
++        set(value) = prefs.edit().putBoolean(KEY_BYPASS_DEFAULTS_SEEDED, value).apply()
 +
-     companion object {
-         const val NAME = "adshield_vpn"
- 
-         private const val KEY_PAUSED_BY_USER = "paused_by_user"
+     /** The Chrome secure-DNS tip stays dismissed across launches. */
+     var chromeSecureDnsTipDismissed: Boolean
+         get() = prefs.getBoolean(KEY_CHROME_DNS_TIP_DISMISSED, false)
+         set(value) = prefs.edit().putBoolean(KEY_CHROME_DNS_TIP_DISMISSED, value).apply()
 
-> build · subq-savant-1.4-free
 [0m← [0mEdit app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
 Index: app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
 ===================================================================
 --- app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
 +++ app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
-@@ -59,6 +59,7 @@
+@@ -64,7 +64,8 @@
          private const val KEY_RUNNING = "protection_running"
          private const val KEY_DOH_PRESET = "doh_preset"
          private const val KEY_BLOCKED_MODE = "blocked_response_mode"
          private const val KEY_BYPASS_PACKAGES = "bypass_packages"
-+        private const val KEY_CHROME_DNS_TIP_DISMISSED = "chrome_dns_tip_dismissed"
++        private const val KEY_BYPASS_DEFAULTS_SEEDED = "bypass_defaults_seeded"
+         private const val KEY_CHROME_DNS_TIP_DISMISSED = "chrome_dns_tip_dismissed"
      }
  }
 
@@ -992,30 +377,118 @@ Index: app/src/main/AndroidManifest.xml
 ===================================================================
 --- app/src/main/AndroidManifest.xml
 +++ app/src/main/AndroidManifest.xml
-@@ -16,15 +16,17 @@
+@@ -12,8 +12,19 @@
+         <intent>
+             <action android:name="android.intent.action.MAIN" />
+             <category android:name="android.intent.category.LAUNCHER" />
+         </intent>
++        <!-- UPI and banking apps seeded into the per-app bypass list. -->
++        <package android:name="com.google.android.apps.nbu.paisa.user" />
++        <package android:name="com.phonepe.app" />
++        <package android:name="net.one97.paytm" />
++        <package android:name="in.org.npci.upiapp" />
++        <package android:name="com.dreamplug.androidapp" />
++        <package android:name="com.hdfcbank.android.now" />
++        <package android:name="org.npci.token.hdfc" />
++        <package android:name="com.csam.icici.bank.imobile" />
++        <package android:name="com.sbi.lotusintouch" />
++        <package android:name="com.axis.mobile" />
      </queries>
  
      <application
          android:allowBackup="true"
-+        android:hardwareAccelerated="true"
-         android:icon="@drawable/ic_shield"
-         android:label="@string/app_name"
-         android:supportsRtl="true"
-         android:theme="@style/Theme.AdShield">
- 
-         <activity
-             android:name=".MainActivity"
-+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
-             android:exported="true">
-             <intent-filter>
-                 <action android:name="android.intent.action.MAIN" />
-                 <category android:name="android.intent.category.LAUNCHER" />
 
 > build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./gradlew assembleDebug --no-daemon -q 2>&1 | tail -60
-Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
+[0m← [0mWrite app/src/test/java/com/adshield/app/MainActivityManifestTest.kt
+Wrote file successfully: app/src/test/java/com/adshield/app/MainActivityManifestTest.kt
+[0m← [0mEdit app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
+Index: app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
++++ app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
+@@ -27,10 +27,10 @@
+         assertTrue(engine.isBlocked("ads.tapjoy.com"))
+     }
+ 
+     @Test
+-    fun `bundled blocklist does not block core video and youtube domains`() {
++    fun `bundled blocklist does not block core video domains`() {
+         assertFalse(engine.isBlocked("googlevideo.com"))
+-        assertFalse(engine.isBlocked("youtube.com"))
+-        assertFalse(engine.isBlocked("m.youtube.com"))
++        assertFalse(engine.isBlocked("vimeo.com"))
++        assertFalse(engine.isBlocked("dailymotion.com"))
+     }
+ }
+
+[0m← [0mWrite app/src/test/java/com/adshield/app/apps/DefaultBypassPackagesTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/apps/DefaultBypassPackagesTest.kt
 > build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./gradlew testDebugUnitTest --no-daemon 2>&1 | tail -60
+[0m✱ [0mGrep "youtube|YouTube|AccessibilityService|accessibility" [90min app/src · 2 matches[0m
+[0m✱ [0mGrep "PlayArrow|YouTubeWebController|AdFreeYouTubeScreen|YouTubeScreen|YouTubePreferences" [90min app/src · 0 matches[0m
+> build · subq-savant-1.4-free
+[0m$ [0m./scripts/verify.sh --final
+=== [1/4] Checking Anti-Brick & Compatibility Static Invariants ===
+=== [2/4] Building Debug APK ===
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.13/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:parseDebugLocalResources
+> Task :app:mergeDebugResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:mergeDebugShaders UP-TO-DATE
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugResources
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics UP-TO-DATE
+> Task :app:processDebugJavaRes
+> Task :app:mergeProjectDexDebug
+> Task :app:mergeDebugJavaResource
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebug
+
+[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 38s
+37 actionable tasks: 15 executed, 22 up-to-date
+=== [3/4] Running JVM Unit Tests ===
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.13/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
@@ -1042,277 +515,8 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:preDebugUnitTestBuild UP-TO-DATE
 > Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
 > Task :app:processDebugJavaRes UP-TO-DATE
-> Task :app:bundleDebugClassesToRuntimeJar
 > Task :app:bundleDebugClassesToCompileJar
-> Task :app:compileDebugUnitTestKotlin
-> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
-> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
-
-> Task :app:testDebugUnitTest FAILED
-
-FilterRuleParserTest > rejects single label and wildcard rules FAILED
-    java.lang.AssertionError at FilterRuleParserTest.kt:75
-
-258 tests completed, 1 failed
-
-[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/atharva/Projects/adshield-android/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights.
-
-Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
-
-You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
-
-For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
-
-BUILD FAILED in 20s
-24 actionable tasks: 4 executed, 20 up-to-date
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-Index: app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-===================================================================
---- app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-+++ app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-@@ -5,22 +5,31 @@
- 
- class FilterRuleParserTest {
- 
-     @Test
--    fun `parses hosts adguard and plain domain formats`() {
-+    fun `parses hosts adguard plain and wildcard formats`() {
-         val parsed = FilterRuleParser.parse(
-             """
-             # hosts comment
-             ! adguard comment
-             0.0.0.0 a.example.com b.example.com # inline comment
-             ||c.example.com^
-             @@||d.example.com^
-             e.example.com
-+            *.f.example.com
-+            .g.example.com
-             """.trimIndent(),
-         )
- 
-         assertEquals(
--            listOf("a.example.com", "b.example.com", "c.example.com", "e.example.com"),
-+            listOf(
-+                "a.example.com",
-+                "b.example.com",
-+                "c.example.com",
-+                "e.example.com",
-+                "f.example.com",
-+                "g.example.com",
-+            ),
-             parsed.blocked,
-         )
-         assertEquals(listOf("d.example.com"), parsed.exceptions)
-         assertEquals(0, parsed.ignored)
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-Index: app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-===================================================================
---- app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-+++ app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-@@ -72,16 +72,11 @@
-         assertEquals(listOf("ad.example.com"), parsed.blocked)
-     }
- 
-     @Test
--    fun `rejects single label and wildcard rules`() {
--        val parsed = FilterRuleParser.parse(
--            """
--            com
--            *.ads.example.com
--            """.trimIndent(),
--        )
-+    fun `rejects single label rules`() {
-+        val parsed = FilterRuleParser.parse("com")
- 
-         assertEquals(emptyList<String>(), parsed.blocked)
--        assertEquals(2, parsed.ignored)
-+        assertEquals(1, parsed.ignored)
-     }
- }
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-Index: app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-===================================================================
---- app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-+++ app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-@@ -80,8 +80,9 @@
-         val parsed = DnsMessageParser.parse(response)!!
- 
-         assertEquals(DnsFlags.RCODE_NXDOMAIN, parsed.rcode)
-         assertEquals(0, DnsWireTestData.readUShort(response, 6)) // ANCOUNT
-+        assertEquals(1, DnsWireTestData.readUShort(response, 8)) // negative SOA
-         assertEquals(query().question, parsed.question)
-     }
- 
-     @Test
-@@ -94,8 +95,30 @@
-         assertEquals(DnsType.HTTPS, parsed.question.type)
-     }
- 
-     @Test
-+    fun `HTTPS and SVCB queries get NODATA with a negative caching SOA`() {
-+        for (type in listOf(DnsType.HTTPS, DnsType.SVCB)) {
-+            val query = query(type)
-+            val response = DnsResponseSynthesizer.synthesize(query)
-+            val parsed = DnsMessageParser.parse(response)!!
-+
-+            assertEquals(DnsFlags.RCODE_NOERROR, parsed.rcode, "rcode for type $type")
-+            assertEquals(query.question, parsed.question)
-+            assertEquals(0, DnsWireTestData.readUShort(response, 6), "ANCOUNT for type $type")
-+            assertEquals(1, DnsWireTestData.readUShort(response, 8), "NSCOUNT for type $type")
-+
-+            val authority = answerOffset()
-+            assertEquals(0xC00C, DnsWireTestData.readUShort(response, authority))
-+            assertEquals(DnsType.SOA, DnsWireTestData.readUShort(response, authority + 2))
-+            assertEquals(
-+                DnsResponseSynthesizer.DEFAULT_TTL_SECONDS.toLong(),
-+                DnsWireTestData.readUInt(response, authority + 6),
-+            )
-+        }
-+    }
-+
-+    @Test
-     fun `preserves transaction id and RD while setting response flags`() {
-         val response = DnsResponseSynthesizer.synthesize(
-             query(flags = DnsFlags.RD or DnsFlags.RCODE_SERVFAIL),
-         )
-
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt 
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
-Index: app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
-===================================================================
---- app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
-+++ app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
-@@ -143,5 +143,24 @@
- 
-         assertEquals(2, engine.ignoredRuleCount)
-         assertTrue(engine.isBlocked("valid.example.com"))
-     }
-+
-+    @Test
-+    fun `plain domain lists with wildcard prefixes are parsed`() {
-+        val engine = engine(
-+            blocklist = listOf(
-+                """
-+                # plain domain list
-+                ads.example.com
-+                *.tracker.example.net
-+                .telemetry.example.org
-+                """.trimIndent(),
-+            ),
-+        )
-+
-+        assertTrue(engine.isBlocked("ads.example.com"))
-+        assertTrue(engine.isBlocked("cdn.tracker.example.net"))
-+        assertTrue(engine.isBlocked("telemetry.example.org"))
-+        assertEquals(3, engine.ruleCount)
-+    }
- }
-
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/test/java/com/adshield/app/MainActivityManifestTest.kt
-Created file successfully: app/src/test/java/com/adshield/app/MainActivityManifestTest.kt
-[0m← [0mWrite app/src/test/java/com/adshield/app/filter/FilterListCatalogTest.kt
-Created file successfully: app/src/test/java/com/adshield/app/filter/FilterListCatalogTest.kt
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./gradlew testDebugUnitTest --no-daemon 2>&1 | tail -40
-static fun assertEquals(p0: Float, p1: Float, p2: Float): Unit
-static fun assertEquals(p0: String!, p1: Array<(out) Any!>!, p2: Array<(out) Any!>!): Unit
-e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:107:13 None of the following candidates is applicable:
-static fun assertEquals(p0: String!, p1: Any!, p2: Any!): Unit
-static fun assertEquals(p0: String!, p1: Long, p2: Long): Unit
-static fun assertEquals(p0: String!, p1: Double, p2: Double): Unit
-static fun assertEquals(p0: Double, p1: Double, p2: Double): Unit
-static fun assertEquals(p0: Float, p1: Float, p2: Float): Unit
-static fun assertEquals(p0: String!, p1: Array<(out) Any!>!, p2: Array<(out) Any!>!): Unit
-e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:108:13 None of the following candidates is applicable:
-static fun assertEquals(p0: String!, p1: Any!, p2: Any!): Unit
-static fun assertEquals(p0: String!, p1: Long, p2: Long): Unit
-static fun assertEquals(p0: String!, p1: Double, p2: Double): Unit
-static fun assertEquals(p0: Double, p1: Double, p2: Double): Unit
-static fun assertEquals(p0: Float, p1: Float, p2: Float): Unit
-static fun assertEquals(p0: String!, p1: Array<(out) Any!>!, p2: Array<(out) Any!>!): Unit
-
-[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:compileDebugUnitTestKotlin'.
-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
-   > Compilation error. See log for more details
-
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
-
-Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
-
-You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
-
-For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
-
-BUILD FAILED in 17s
-22 actionable tasks: 1 executed, 21 up-to-date
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt [90m[offset=96, limit=30][0m
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-Index: app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-===================================================================
---- app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-+++ app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
-@@ -101,12 +101,12 @@
-             val query = query(type)
-             val response = DnsResponseSynthesizer.synthesize(query)
-             val parsed = DnsMessageParser.parse(response)!!
- 
--            assertEquals(DnsFlags.RCODE_NOERROR, parsed.rcode, "rcode for type $type")
-+            assertEquals("rcode for type $type", DnsFlags.RCODE_NOERROR, parsed.rcode)
-             assertEquals(query.question, parsed.question)
--            assertEquals(0, DnsWireTestData.readUShort(response, 6), "ANCOUNT for type $type")
--            assertEquals(1, DnsWireTestData.readUShort(response, 8), "NSCOUNT for type $type")
-+            assertEquals("ANCOUNT for type $type", 0, DnsWireTestData.readUShort(response, 6))
-+            assertEquals("NSCOUNT for type $type", 1, DnsWireTestData.readUShort(response, 8))
- 
-             val authority = answerOffset()
-             assertEquals(0xC00C, DnsWireTestData.readUShort(response, authority))
-             assertEquals(DnsType.SOA, DnsWireTestData.readUShort(response, authority + 2))
-
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./gradlew testDebugUnitTest --no-daemon 2>&1 | tail -30
-> Task :app:parseDebugLocalResources UP-TO-DATE
-> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
-> Task :app:extractDeepLinksDebug UP-TO-DATE
-> Task :app:processDebugMainManifest UP-TO-DATE
-> Task :app:processDebugManifest UP-TO-DATE
-> Task :app:processDebugManifestForPackage UP-TO-DATE
-> Task :app:processDebugResources UP-TO-DATE
-> Task :app:compileDebugKotlin UP-TO-DATE
-> Task :app:javaPreCompileDebug UP-TO-DATE
-> Task :app:compileDebugJavaWithJavac UP-TO-DATE
-> Task :app:bundleDebugClassesToRuntimeJar UP-TO-DATE
-> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
-> Task :app:preDebugUnitTestBuild UP-TO-DATE
-> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
-> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
 > Task :app:compileDebugUnitTestKotlin
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes UP-TO-DATE
@@ -1326,744 +530,55 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 21s
-24 actionable tasks: 2 executed, 22 up-to-date
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterUpdateScheduler.kt 
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterUpdateWorker.kt 
-[0m→ [0mRead app/src/test/java/com/adshield/app/filter/FilterListUpdaterTest.kt 
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-Index: app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-+++ app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-@@ -50,11 +50,11 @@
-         preferences.setEnabled(id, enabled)
-         _syncState.update { it.copy(ruleCount = installedRuleCount()) }
-     }
- 
--    /** True when at least one enabled list already has rules on disk. */
-+    /** True when every enabled list already has rules on disk. */
-     fun hasDownloadedLists(): Boolean =
--        store.readAll(preferences.enabledIds).isNotEmpty()
-+        preferences.enabledIds.all { store.read(it) != null }
- 
-     /**
-      * Exact number of rules currently active: every successfully installed
-      * remote list plus the bundled fallback list.
-@@ -69,14 +69,15 @@
-      * Called on first app launch and first VPN start; safe to call repeatedly.
-      */
-     suspend fun ensureInitialSync() = withContext(Dispatchers.IO) {
-         syncMutex.withLock {
--            if (preferences.enabledIds.isEmpty() || hasDownloadedLists()) return@withLock
-+            val missing = preferences.enabledIds.filter { store.read(it) == null }.toSet()
-+            if (missing.isEmpty()) return@withLock
-             _syncState.update {
-                 it.copy(syncing = true, message = "Downloading filter lists…")
-             }
-             try {
--                val results = updateLocked(preferences.enabledIds)
-+                val results = updateLocked(missing)
-                 val installed = results.count { it.success }
-                 val rules = results.filter { it.success }.sumOf { it.ruleCount }
-                 _syncState.update {
-                     FilterSyncState(
-
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./scripts/verify.sh 2>&1 | tail -30
-> Task :app:extractDeepLinksDebug UP-TO-DATE
-> Task :app:processDebugMainManifest UP-TO-DATE
-> Task :app:processDebugManifest UP-TO-DATE
-> Task :app:processDebugManifestForPackage UP-TO-DATE
-> Task :app:processDebugResources UP-TO-DATE
-> Task :app:compileDebugKotlin UP-TO-DATE
-> Task :app:javaPreCompileDebug UP-TO-DATE
-> Task :app:compileDebugJavaWithJavac UP-TO-DATE
-> Task :app:preDebugUnitTestBuild UP-TO-DATE
-> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
-> Task :app:processDebugJavaRes UP-TO-DATE
-> Task :app:bundleDebugClassesToRuntimeJar
-> Task :app:bundleDebugClassesToCompileJar
-> Task :app:compileDebugUnitTestKotlin
-> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
-> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
-> Task :app:testDebugUnitTest
-
-[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
-
-Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
-
-You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
-
-For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
-
-BUILD SUCCESSFUL in 14s
+BUILD SUCCESSFUL in 23s
 24 actionable tasks: 4 executed, 20 up-to-date
-=== [4/4] Final Artifact & Component Checks ===
-./scripts/verify.sh: line 75: syntax error: unexpected end of file
-> build · subq-savant-1.4-free
-[0m$ [0mtail -5 scripts/verify.sh
-fi
-  done
-  echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
-else
-  echo "PASS: Milestone checks succeeded."
-> build · subq-savant-1.4-free
-[0m← [0mEdit scripts/verify.sh
-Index: scripts/verify.sh
-===================================================================
---- scripts/verify.sh
-+++ scripts/verify.sh
-@@ -71,4 +71,5 @@
-   done
-   echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
- else
-   echo "PASS: Milestone checks succeeded."
-+fi
-
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterListManager.kt [90m[offset=28, limit=40][0m
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-Index: app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-+++ app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-@@ -38,8 +38,17 @@
-     val store = FilterListStore(filterListDirectory(appContext))
- 
-     private val client = OkHttpClient()
- 
-+    private val bundledRuleCount: Int by lazy {
-+        runCatching {
-+            appContext.assets.open(BUNDLED_LIST).bufferedReader().use { reader ->
-+                val parsed = FilterRuleParser.parse(reader.lineSequence())
-+                parsed.blocked.size + parsed.exceptions.size
-+            }
-+        }.getOrDefault(0)
-+    }
-+
-     private val _syncState = MutableStateFlow(
-         FilterSyncState(ruleCount = installedRuleCount()),
-     )
-     val syncState: StateFlow<FilterSyncState> = _syncState.asStateFlow()
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-Index: app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-+++ app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-@@ -187,8 +187,17 @@
-             }
-         }.getOrDefault(0)
-     }
- 
-+    private val bundledRuleCount: Int by lazy {
-+        runCatching {
-+            appContext.assets.open(BUNDLED_LIST).bufferedReader().use { reader ->
-+                val parsed = FilterRuleParser.parse(reader.lineSequence())
-+                parsed.blocked.size + parsed.exceptions.size
-+            }
-+        }.getOrDefault(0)
-+    }
-+
-     companion object {
-         private const val USER_AGENT = "AdShield/1.0 (Android)"
-         private const val MAX_LIST_BYTES = 50L * 1024 * 1024
-         private const val BUNDLED_LIST = "default_blocklist.txt"
-
-> build · subq-savant-1.4-free
-[0m$ [0mgrep -n "bundledRuleCount\|companion object" app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-42:    private val bundledRuleCount: Int by lazy {
-73:        return downloaded + bundledRuleCount
-182:    private val bundledRuleCount: Int by lazy {
-191:    private val bundledRuleCount: Int by lazy {
-200:    companion object {
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterListManager.kt [90m[limit=45, offset=160][0m
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-Index: app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-+++ app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-@@ -178,26 +178,8 @@
-             text
-         }
-     }
- 
--    private val bundledRuleCount: Int by lazy {
--        runCatching {
--            appContext.assets.open(BUNDLED_LIST).bufferedReader().use { reader ->
--                val parsed = FilterRuleParser.parse(reader.lineSequence())
--                parsed.blocked.size + parsed.exceptions.size
--            }
--        }.getOrDefault(0)
--    }
--
--    private val bundledRuleCount: Int by lazy {
--        runCatching {
--            appContext.assets.open(BUNDLED_LIST).bufferedReader().use { reader ->
--                val parsed = FilterRuleParser.parse(reader.lineSequence())
--                parsed.blocked.size + parsed.exceptions.size
--            }
--        }.getOrDefault(0)
--    }
--
-     companion object {
-         private const val USER_AGENT = "AdShield/1.0 (Android)"
-         private const val MAX_LIST_BYTES = 50L * 1024 * 1024
-         private const val BUNDLED_LIST = "default_blocklist.txt"
-
-> build · subq-savant-1.4-free
-[0m$ [0mgrep -n "bundledRuleCount\|companion object" app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-42:    private val bundledRuleCount: Int by lazy {
-73:        return downloaded + bundledRuleCount
-182:    companion object {
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/AppsScreen.kt
-Index: app/src/main/java/com/adshield/app/ui/AppsScreen.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/AppsScreen.kt
-+++ app/src/main/java/com/adshield/app/ui/AppsScreen.kt
-@@ -8,17 +8,22 @@
- import androidx.compose.foundation.layout.fillMaxWidth
- import androidx.compose.foundation.layout.padding
- import androidx.compose.foundation.lazy.LazyColumn
- import androidx.compose.foundation.lazy.items
-+import androidx.compose.material.icons.Icons
-+import androidx.compose.material.icons.filled.Refresh
- import androidx.compose.material3.CircularProgressIndicator
- import androidx.compose.material3.HorizontalDivider
-+import androidx.compose.material3.Icon
-+import androidx.compose.material3.IconButton
- import androidx.compose.material3.MaterialTheme
- import androidx.compose.material3.OutlinedTextField
- import androidx.compose.material3.Switch
- import androidx.compose.material3.Text
- import androidx.compose.runtime.Composable
- import androidx.compose.runtime.LaunchedEffect
- import androidx.compose.runtime.getValue
-+import androidx.compose.runtime.mutableIntStateOf
- import androidx.compose.runtime.mutableStateOf
- import androidx.compose.runtime.remember
- import androidx.compose.runtime.saveable.rememberSaveable
- import androidx.compose.runtime.setValue
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/AppsScreen.kt
-Index: app/src/main/java/com/adshield/app/ui/AppsScreen.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/AppsScreen.kt
-+++ app/src/main/java/com/adshield/app/ui/AppsScreen.kt
-@@ -42,10 +42,12 @@
- ) {
-     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
-     var loading by remember { mutableStateOf(true) }
-     var search by rememberSaveable { mutableStateOf("") }
-+    var refreshKey by remember { mutableIntStateOf(0) }
- 
--    LaunchedEffect(Unit) {
-+    LaunchedEffect(refreshKey) {
-+        loading = true
-         apps = repository.loadLaunchableApps()
-         loading = false
-     }
- 
-@@ -56,9 +58,18 @@
-             .fillMaxSize()
-             .padding(16.dp),
-         verticalArrangement = Arrangement.spacedBy(8.dp),
-     ) {
--        Text(text = "Per-app bypass", style = MaterialTheme.typography.headlineSmall)
-+        Row(verticalAlignment = Alignment.CenterVertically) {
-+            Text(
-+                text = "Per-app bypass",
-+                style = MaterialTheme.typography.headlineSmall,
-+                modifier = Modifier.weight(1f),
-+            )
-+            IconButton(onClick = { refreshKey++ }, enabled = !loading) {
-+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh app list")
-+            }
-+        }
-         Text(
-             text = "Excluded apps use the normal network and are never filtered. " +
-                 "Use this for banking, UPI or work apps.",
-             style = MaterialTheme.typography.bodySmall,
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/LogsScreen.kt
-Index: app/src/main/java/com/adshield/app/ui/LogsScreen.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/LogsScreen.kt
-+++ app/src/main/java/com/adshield/app/ui/LogsScreen.kt
-@@ -125,13 +125,33 @@
-             verticalArrangement = Arrangement.spacedBy(8.dp),
-         ) {
-             if (visible.isEmpty()) {
-                 item {
--                    Text(
--                        text = "No matching queries yet.",
--                        style = MaterialTheme.typography.bodyMedium,
--                        color = MaterialTheme.colorScheme.onSurfaceVariant,
--                    )
-+                    Column(
-+                        modifier = Modifier
-+                            .fillMaxWidth()
-+                            .padding(vertical = 32.dp),
-+                        horizontalAlignment = Alignment.CenterHorizontally,
-+                        verticalArrangement = Arrangement.spacedBy(4.dp),
-+                    ) {
-+                        Text(
-+                            text = if (entries.isEmpty()) {
-+                                "No DNS queries yet"
-+                            } else {
-+                                "No matching queries"
-+                            },
-+                            style = MaterialTheme.typography.titleSmall,
-+                        )
-+                        Text(
-+                            text = if (entries.isEmpty()) {
-+                                "Start protection to see the live feed."
-+                            } else {
-+                                "Try a different search or filter."
-+                            },
-+                            style = MaterialTheme.typography.bodySmall,
-+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-+                        )
-+                    }
-                 }
-             }
-             items(visible, key = { it.id }) { entry ->
-                 LogRow(
-
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./gradlew testDebugUnitTest --no-daemon 2>&1 | grep -E "^(e:|w:)|FAILED|BUILD|tests completed" | head -40
-BUILD SUCCESSFUL in 22s
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/FilterListStore.kt
-Index: app/src/main/java/com/adshield/app/filter/FilterListStore.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/FilterListStore.kt
-+++ app/src/main/java/com/adshield/app/filter/FilterListStore.kt
-@@ -28,8 +28,11 @@
-     fun activeFile(id: String): File = File(directory, "${sanitize(id)}.txt")
- 
-     fun read(id: String): String? = activeFile(id).takeIf(File::isFile)?.readText()
- 
-+    /** Cheap existence check that never loads the list into memory. */
-+    fun contains(id: String): Boolean = activeFile(id).isFile
-+
-     fun readAll(ids: Collection<String>): List<String> =
-         ids.sorted().mapNotNull { read(it) }
- 
-     fun remove(id: String): Boolean = activeFile(id).delete()
-
-> build · subq-savant-1.4-free
-[0m$ [0mcd /home/atharva/Projects/adshield-android && grep -n "store.read(it)" app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-65:        preferences.enabledIds.all { store.read(it) != null }
-82:            val missing = preferences.enabledIds.filter { store.read(it) == null }.toSet()
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-Index: app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-+++ app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-@@ -61,9 +61,9 @@
-     }
- 
-     /** True when every enabled list already has rules on disk. */
-     fun hasDownloadedLists(): Boolean =
--        preferences.enabledIds.all { store.read(it) != null }
-+        preferences.enabledIds.all { store.contains(it) }
- 
-     /**
-      * Exact number of rules currently active: every successfully installed
-      * remote list plus the bundled fallback list.
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-Index: app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-+++ app/src/main/java/com/adshield/app/filter/FilterListManager.kt
-@@ -78,9 +78,9 @@
-      * Called on first app launch and first VPN start; safe to call repeatedly.
-      */
-     suspend fun ensureInitialSync() = withContext(Dispatchers.IO) {
-         syncMutex.withLock {
--            val missing = preferences.enabledIds.filter { store.read(it) == null }.toSet()
-+            val missing = preferences.enabledIds.filterNot(store::contains).toSet()
-             if (missing.isEmpty()) return@withLock
-             _syncState.update {
-                 it.copy(syncing = true, message = "Downloading filter lists…")
-             }
-
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-Index: app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-+++ app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-@@ -18,17 +18,20 @@
-     }
- 
-     private val root = Node()
- 
--    fun add(domain: String) {
-+    /** Adds a rule; returns true when it was not already present. */
-+    fun add(domain: String): Boolean {
-         val labels = domain.split('.')
-         var node = root
-         for (index in labels.indices.reversed()) {
-             val children = node.children
-                 ?: HashMap<String, Node>(4).also { node.children = it }
-             node = children.getOrPut(labels[index]) { Node() }
-         }
--        if (node.rule == null) node.rule = domain
-+        if (node.rule != null) return false
-+        node.rule = domain
-+        return true
-     }
- 
-     /** Returns the rule domain that matched, or null when nothing matched. */
-     fun match(domain: String): String? {
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-Index: app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-+++ app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-@@ -48,9 +48,9 @@
- 
-     companion object {
-         fun of(domains: Iterable<String>): DomainSuffixTrie {
-             val trie = DomainSuffixTrie()
--            domains.forEach(trie::add)
-+            domains.forEach { trie.add(it) }
-             return trie
-         }
-     }
- }
-
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./gradlew testDebugUnitTest --no-daemon 2>&1 | grep -E "^(e:|w:)|FAILED|BUILD|tests completed" | head -40
-BUILD SUCCESSFUL in 25s
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./scripts/verify.sh --final 2>&1 | tail -25
-> Task :app:compileDebugKotlin UP-TO-DATE
-> Task :app:javaPreCompileDebug UP-TO-DATE
-> Task :app:compileDebugJavaWithJavac UP-TO-DATE
-> Task :app:bundleDebugClassesToRuntimeJar UP-TO-DATE
-> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
-> Task :app:compileDebugUnitTestKotlin UP-TO-DATE
-> Task :app:preDebugUnitTestBuild UP-TO-DATE
-> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
-> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
-> Task :app:processDebugJavaRes UP-TO-DATE
-> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
-> Task :app:testDebugUnitTest UP-TO-DATE
-
-[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
-
-Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
-
-You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
-
-For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
-
-BUILD SUCCESSFUL in 10s
-24 actionable tasks: 24 up-to-date
 === [4/4] Final Artifact & Component Checks ===
 PASS: All final checks succeeded. APK ready at app/build/outputs/apk/debug/app-debug.apk
 > build · subq-savant-1.4-free
-[0m$ [0mgit status --short && git diff --stat && git diff -- scripts/verify.sh app/src/main/AndroidManifest.xml app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt | head -120
+[0m$ [0mgit status --short
 M .loop-logs/beat_01.log
  M app/src/main/AndroidManifest.xml
  M app/src/main/java/com/adshield/app/MainActivity.kt
- M app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
- M app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
- M app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
- M app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
- M app/src/main/java/com/adshield/app/filter/FilterListCatalog.kt
- M app/src/main/java/com/adshield/app/filter/FilterListManager.kt
- M app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
- M app/src/main/java/com/adshield/app/filter/FilterListStore.kt
- M app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
- M app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
+ D app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
  M app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
- M app/src/main/java/com/adshield/app/ui/AppsScreen.kt
- M app/src/main/java/com/adshield/app/ui/Components.kt
+ M app/src/main/java/com/adshield/app/ui/AppTab.kt
  M app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
- M app/src/main/java/com/adshield/app/ui/ListsScreen.kt
- M app/src/main/java/com/adshield/app/ui/LogsScreen.kt
- M app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
- M app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
+ D app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
+ D app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
  M app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
- M app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
- M app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
- M app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
- M app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
- M scripts/verify.sh
-?? app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
-?? app/src/test/java/com/adshield/app/MainActivityManifestTest.kt
-?? app/src/test/java/com/adshield/app/filter/FilterListCatalogTest.kt
- .loop-logs/beat_01.log                             | 1830 ++++++++++++++++----
- app/src/main/AndroidManifest.xml                   |    2 +
- app/src/main/java/com/adshield/app/MainActivity.kt |   16 +
- .../com/adshield/app/dns/DnsResponseSynthesizer.kt |   76 +-
- .../com/adshield/app/filter/DomainFilterEngine.kt  |   78 +-
- .../com/adshield/app/filter/DomainNormalizer.kt    |    3 +
- .../com/adshield/app/filter/DomainSuffixTrie.kt    |   22 +-
- .../com/adshield/app/filter/FilterListCatalog.kt   |   41 +-
- .../com/adshield/app/filter/FilterListManager.kt   |  157 +-
- .../adshield/app/filter/FilterListPreferences.kt   |    5 +-
- .../com/adshield/app/filter/FilterListStore.kt     |    3 +
- .../com/adshield/app/filter/FilterRuleParser.kt    |   46 +-
- .../com/adshield/app/ui/AdFreeYouTubeScreen.kt     |  308 +---
- .../main/java/com/adshield/app/ui/AdShieldApp.kt   |  193 ++-
- .../main/java/com/adshield/app/ui/AppsScreen.kt    |   20 +-
- .../main/java/com/adshield/app/ui/Components.kt    |   74 +-
- .../java/com/adshield/app/ui/DashboardScreen.kt    |  287 ++-
- .../main/java/com/adshield/app/ui/ListsScreen.kt   |   50 +-
- .../main/java/com/adshield/app/ui/LogsScreen.kt    |   30 +-
- .../main/java/com/adshield/app/ui/YouTubeScreen.kt |    2 +
- .../com/adshield/app/vpn/AdShieldVpnService.kt     |    8 +
- .../java/com/adshield/app/vpn/VpnPreferences.kt    |    6 +
- .../main/java/com/adshield/app/vpn/VpnStatus.kt    |    5 +
- .../adshield/app/dns/DnsResponseSynthesizerTest.kt |   23 +
- .../adshield/app/filter/DomainFilterEngineTest.kt  |   19 +
- .../adshield/app/filter/FilterRuleParserTest.kt    |   24 +-
- scripts/verify.sh                                  |    2 +
- 27 files changed, 2560 insertions(+), 770 deletions(-)
-diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
-index c4315cf..4295b6e 100644
---- a/app/src/main/AndroidManifest.xml
-+++ b/app/src/main/AndroidManifest.xml
-@@ -17,6 +17,7 @@
- 
-     <application
-         android:allowBackup="true"
-+        android:hardwareAccelerated="true"
-         android:icon="@drawable/ic_shield"
-         android:label="@string/app_name"
-         android:supportsRtl="true"
-@@ -24,6 +25,7 @@
- 
-         <activity
-             android:name=".MainActivity"
-+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
-             android:exported="true">
-             <intent-filter>
-                 <action android:name="android.intent.action.MAIN" />
-diff --git a/app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt b/app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
-index 616417a..f68cf0a 100644
---- a/app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
-+++ b/app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
-@@ -9,7 +9,10 @@ class FilterListPreferences(context: Context) {
-         .getSharedPreferences(NAME, Context.MODE_PRIVATE)
- 
-     var enabledIds: Set<String>
--        get() = prefs.getStringSet(KEY_ENABLED, null)?.toSet() ?: emptySet()
-+        // `null` means "never configured": start with the high-coverage
-+        // defaults. An explicitly stored empty set still means "none".
-+        get() = prefs.getStringSet(KEY_ENABLED, null)?.toSet()
-+            ?: FilterListCatalog.DEFAULT_ENABLED
-         set(value) = prefs.edit().putStringSet(KEY_ENABLED, value.toSet()).apply()
- 
-     fun isEnabled(id: String): Boolean = id in enabledIds
-diff --git a/app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt b/app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
-index d4fa861..a215e8a 100644
---- a/app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
-+++ b/app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
-@@ -46,6 +46,11 @@ class VpnPreferences(context: Context) {
-         get() = prefs.getStringSet(KEY_BYPASS_PACKAGES, emptySet())?.toSet() ?: emptySet()
-         set(value) = prefs.edit().putStringSet(KEY_BYPASS_PACKAGES, value.toSet()).apply()
- 
-+    /** The Chrome secure-DNS tip stays dismissed across launches. */
-+    var chromeSecureDnsTipDismissed: Boolean
-+        get() = prefs.getBoolean(KEY_CHROME_DNS_TIP_DISMISSED, false)
-+        set(value) = prefs.edit().putBoolean(KEY_CHROME_DNS_TIP_DISMISSED, value).apply()
-+
-     companion object {
-         const val NAME = "adshield_vpn"
- 
-@@ -55,5 +60,6 @@ class VpnPreferences(context: Context) {
-         private const val KEY_DOH_PRESET = "doh_preset"
-         private const val KEY_BLOCKED_MODE = "blocked_response_mode"
-         private const val KEY_BYPASS_PACKAGES = "bypass_packages"
-+        private const val KEY_CHROME_DNS_TIP_DISMISSED = "chrome_dns_tip_dismissed"
-     }
- }
-diff --git a/scripts/verify.sh b/scripts/verify.sh
-index ffa06a3..e80865a 100755
---- a/scripts/verify.sh
-+++ b/scripts/verify.sh
-@@ -41,6 +41,7 @@ echo "=== [2/4] Building Debug APK ==="
- if [ ! -f "./gradlew" ]; then
-   echo "FAIL: ./gradlew missing."
-   exit 1
-+fi
- chmod +x ./gradlew
- ./gradlew assembleDebug --no-daemon
- 
-@@ -71,3 +72,4 @@ if [ "$FINAL_MODE" = true ]; then
-   echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
- else
-   echo "PASS: Milestone checks succeeded."
-+fi
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/MainActivity.kt [90m[limit=60][0m
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterListManager.kt 
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./gradlew compileDebugKotlin --rerun-tasks --no-daemon 2>&1 | grep -E "^(e:|w:)" | head -40; echo "exit: done"
-w: file:///home/atharva/Projects/adshield-android/app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt:208:13 'var databaseEnabled: Boolean' is deprecated. Deprecated in Java.
-exit: done
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
-Index: app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
-+++ app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
-@@ -204,9 +204,8 @@
-     private fun WebView.configure() {
-         settings.apply {
-             javaScriptEnabled = true
-             domStorageEnabled = true
--            databaseEnabled = true
-             mediaPlaybackRequiresUserGesture = false
-             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-             setSupportZoom(false)
-             builtInZoomControls = false
-
-> build · subq-savant-1.4-free
-[0m→ [0mRead app/src/main/res/values/themes.xml 
-[0m→ [0mRead app/src/main/java/com/adshield/app/ui/Theme.kt 
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/res/values-night/themes.xml
-Created file successfully: app/src/main/res/values-night/themes.xml
-[0m← [0mWrite app/src/main/res/values/themes.xml
-Wrote file successfully: app/src/main/res/values/themes.xml
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
-Index: app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
-+++ app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
-@@ -6,10 +6,12 @@
- import android.content.pm.ActivityInfo
- import androidx.activity.compose.BackHandler
- import androidx.compose.foundation.background
- import androidx.compose.foundation.layout.Box
-+import androidx.compose.foundation.layout.WindowInsets
- import androidx.compose.foundation.layout.fillMaxSize
- import androidx.compose.foundation.layout.padding
-+import androidx.compose.foundation.layout.safeDrawing
- import androidx.compose.material3.Icon
- import androidx.compose.material3.NavigationBar
- import androidx.compose.material3.NavigationBarItem
- import androidx.compose.material3.Scaffold
-
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
-Index: app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
-===================================================================
---- app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
-+++ app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
-@@ -81,8 +81,9 @@
-     FullscreenSystemUi(fullscreen = fullscreen)
- 
-     Box(modifier = Modifier.fillMaxSize()) {
-         Scaffold(
-+            contentWindowInsets = WindowInsets.safeDrawing,
-             bottomBar = {
-                 NavigationBar {
-                     tabs.forEachIndexed { index, tab ->
-                         NavigationBarItem(
-
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./gradlew compileDebugKotlin --rerun-tasks --no-daemon 2>&1 | grep -E "^(e:|w:)|BUILD" | head -30
-BUILD SUCCESSFUL in 46s
-> build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./scripts/verify.sh --final 2>&1 | grep -E "===|PASS|FAIL|BUILD|tests completed|FAILED" | head -30
-=== [1/4] Checking Anti-Brick & Privacy Static Invariants ===
-=== [2/4] Building Debug APK ===
-BUILD SUCCESSFUL in 19s
-=== [3/4] Running JVM Unit Tests ===
-BUILD SUCCESSFUL in 20s
-=== [4/4] Final Artifact & Component Checks ===
-PASS: All final checks succeeded. APK ready at app/build/outputs/apk/debug/app-debug.apk
+ D app/src/main/java/com/adshield/app/youtube/AccessibilityServiceState.kt
+ D app/src/main/java/com/adshield/app/youtube/YouTubeAdNodeMatcher.kt
+ D app/src/main/java/com/adshield/app/youtube/YouTubeAdSkipAccessibilityService.kt
+ D app/src/main/java/com/adshield/app/youtube/YouTubeAdSkipController.kt
+ D app/src/main/java/com/adshield/app/youtube/YouTubePreferences.kt
+ D app/src/main/java/com/adshield/app/youtube/YouTubeUrlFilter.kt
+ D app/src/main/java/com/adshield/app/youtube/YouTubeWebScripts.kt
+ M app/src/main/res/values/strings.xml
+ D app/src/main/res/xml/youtube_ad_skip_service_config.xml
+ M app/src/test/java/com/adshield/app/MainActivityManifestTest.kt
+ M app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
+ D app/src/test/java/com/adshield/app/youtube/AccessibilityServiceMatcherTest.kt
+ D app/src/test/java/com/adshield/app/youtube/YouTubeAdSkipControllerTest.kt
+ D app/src/test/java/com/adshield/app/youtube/YouTubeUrlFilterTest.kt
+ D app/src/test/java/com/adshield/app/youtube/YouTubeWebScriptsTest.kt
+?? app/src/main/java/com/adshield/app/apps/DefaultBypassPackages.kt
+?? app/src/test/java/com/adshield/app/apps/DefaultBypassPackagesTest.kt
 > build · subq-savant-1.4-free
 [0m← [0mWrite STATE.md
 Wrote file successfully: STATE.md
 > build · subq-savant-1.4-free
-[0m$ [0mexport ANDROID_HOME=/home/atharva/Applications/android-sdk-35 ANDROID_SDK_ROOT=/home/atharva/Applications/android-sdk-35; ./scripts/verify.sh --final 2>&1 | grep -E "===|PASS|FAIL|BUILD|FAILED" | head -30
-=== [1/4] Checking Anti-Brick & Privacy Static Invariants ===
-=== [2/4] Building Debug APK ===
-BUILD SUCCESSFUL in 14s
-=== [3/4] Running JVM Unit Tests ===
-BUILD SUCCESSFUL in 14s
-=== [4/4] Final Artifact & Component Checks ===
-PASS: All final checks succeeded. APK ready at app/build/outputs/apk/debug/app-debug.apk
-> build · subq-savant-1.4-free
-[0m$ [0mcd /home/atharva/Projects/adshield-android && awk -F'"' '/<testsuite /{t+=$4; f+=$6; e+=$8; s+=$10} END{print "tests="t, "failures="f, "errors="e, "skipped="s}' app/build/test-results/testDebugUnitTest/TEST-*.xml 2>/dev/null || true; git status --short | head -40
-tests=265 failures=0 errors=0 skipped=0
- M .loop-logs/beat_01.log
- M STATE.md
- M app/src/main/AndroidManifest.xml
- M app/src/main/java/com/adshield/app/MainActivity.kt
- M app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
- M app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
- M app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
- M app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
- M app/src/main/java/com/adshield/app/filter/FilterListCatalog.kt
- M app/src/main/java/com/adshield/app/filter/FilterListManager.kt
- M app/src/main/java/com/adshield/app/filter/FilterListPreferences.kt
- M app/src/main/java/com/adshield/app/filter/FilterListStore.kt
- M app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
- M app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt
- M app/src/main/java/com/adshield/app/ui/AdShieldApp.kt
- M app/src/main/java/com/adshield/app/ui/AppsScreen.kt
- M app/src/main/java/com/adshield/app/ui/Components.kt
- M app/src/main/java/com/adshield/app/ui/DashboardScreen.kt
- M app/src/main/java/com/adshield/app/ui/ListsScreen.kt
- M app/src/main/java/com/adshield/app/ui/LogsScreen.kt
- M app/src/main/java/com/adshield/app/ui/YouTubeScreen.kt
- M app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt
- M app/src/main/java/com/adshield/app/vpn/VpnPreferences.kt
- M app/src/main/java/com/adshield/app/vpn/VpnStatus.kt
- M app/src/main/res/values/themes.xml
- M app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
- M app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
- M app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
- M scripts/verify.sh
-?? app/src/main/java/com/adshield/app/ui/YouTubeWebController.kt
-?? app/src/main/res/values-night/
-?? app/src/test/java/com/adshield/app/MainActivityManifestTest.kt
-?? app/src/test/java/com/adshield/app/filter/FilterListCatalogTest.kt
-> build · subq-savant-1.4-free
-M7 is complete and the loop is finished.
+M8 is complete and the final gate passes.
 
-**Implemented**
-- **Blocking coverage:** streaming parser for hosts, AdGuard/ABP, plain-domain and `*.`/leading-dot lists; tries built directly from text with lazy child maps to keep memory down.
-- **High-coverage lists:** HaGeZi Multi PRO + OISD Big enabled by default, StevenBlack and AdGuard DNS Filter optional; first launch/VPN start auto-syncs missing lists, with sync progress and active-rule count in the UI.
-- **DNS completeness:** blocked A/AAAA return `0.0.0.0`/`::`; HTTPS(65), SVCB(64), CNAME and other types return NODATA (or NXDOMAIN) with a TTL-60 negative-caching SOA.
-- **YouTube tab:** single WebView retained across tab switches, fullscreen overlay above the Scaffold with immersive landscape and Back handling, third-party cookies/login, compact toolbar.
-- **Lifecycle/UI:** `configChanges` on MainActivity, edge-to-edge with safeDrawing insets, dark-first night theme, Dashboard hero/status cards, Chrome Secure DNS dismissible tip, and polished Logs/Apps/Lists states.
-- **Tooling:** fixed two missing `fi` blocks in `scripts/verify.sh`.
+**What changed**
+- Removed the YouTube `AccessibilityService` from `AndroidManifest.xml`, deleted `youtube_ad_skip_service_config.xml` and the accessibility description string.
+- Deleted the entire `com.adshield.app.youtube` package (main + tests) and the built-in YouTube WebView tab (`AdFreeYouTubeScreen`, `YouTubeScreen`, `YouTubeWebController`).
+- Bottom navigation is now exactly **Dashboard, Logs, Apps, Lists**; the YouTube Auto-Skip dashboard card and all related state/preferences were removed from `MainActivity`, `AdShieldApp` and `DashboardScreen`.
+- Added `DefaultBypassPackages`: on first launch/migration, installed UPI/banking apps (GPay, PhonePe, Paytm, BHIM, CRED, HDFC, iMobile, YONO SBI, Axis, HDFC Digital Rupee) are pre-added to the per-app bypass list once, still toggleable in the Apps tab. Manifest `<queries>` entries keep them detectable under Android 11+ package visibility.
 
-**Verification:** `./scripts/verify.sh --final` passes (invariants, `assembleDebug`, 265 JVM tests, final artifact/component checks). `STATE.md` is updated to `STATUS: COMPLETE` with all milestones M1–M7 done.
+**Verification**
+`./scripts/verify.sh --final` exits 0:
+- Static invariants pass (DNS-only routing, self-exclusion, zero AccessibilityService, zero YouTube companion files)
+- `assembleDebug` and `testDebugUnitTest` both succeed, including the new `DefaultBypassPackagesTest` and the no-accessibility-service manifest guard
+- Final APK checks pass: `app/build/outputs/apk/debug/app-debug.apk`
+
+`STATE.md` is updated with `STATUS: COMPLETE` (M1–M8).

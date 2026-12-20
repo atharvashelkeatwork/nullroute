@@ -28,9 +28,9 @@ class BundledBlocklistTest {
     }
 
     @Test
-    fun `bundled blocklist does not block core video and youtube domains`() {
+    fun `bundled blocklist does not block core video domains`() {
         assertFalse(engine.isBlocked("googlevideo.com"))
-        assertFalse(engine.isBlocked("youtube.com"))
-        assertFalse(engine.isBlocked("m.youtube.com"))
+        assertFalse(engine.isBlocked("vimeo.com"))
+        assertFalse(engine.isBlocked("dailymotion.com"))
     }
 }
