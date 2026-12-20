@@ -87,7 +87,9 @@ the device online even if the DNS path breaks.
 - **Dashboard** — one-tap protection hero, live `BLOCKED · ALLOWED · RULES`
   counters, upstream selector, Private DNS health row, Chrome Secure DNS tip,
   boot-start toggle.
-- **Quick Settings tile & boot start** (both opt-in), persistent status notification.
+- **Quick Settings tile & boot start** (both opt-in), plus a silent foreground-service
+  notification: no notification permission is requested, so Android 13+ shows only
+  the system VPN key instead of a shade card.
 - **Design** — Material 3 in JetBrains Mono with tabular numerals, Dark TUI and
   Light Paper palettes (follow system, 1-tap override), splash screen, haptics,
   and a 4-tab terminal layout: `status · logs · apps · lists`.

@@ -54,4 +54,32 @@ class MainActivityManifestTest {
         assertFalse(manifest.contains("AccessibilityService"))
         assertFalse(manifest.contains("BIND_ACCESSIBILITY_SERVICE"))
     }
+
+    @Test
+    fun `manifest does not request notification permission`() {
+        assertFalse(manifest.contains("POST_NOTIFICATIONS"))
+    }
+
+    @Test
+    fun `manifest uses adaptive launcher icons`() {
+        assertTrue(manifest.contains("android:icon=\"@mipmap/ic_launcher\""))
+        assertTrue(manifest.contains("android:roundIcon=\"@mipmap/ic_launcher_round\""))
+    }
+
+    @Test
+    fun `launcher icons contain no legacy bitmap mipmaps`() {
+        val res = listOf(File("src/main/res"), File("app/src/main/res"))
+            .firstOrNull(File::isDirectory)
+            ?: error("Android res directory not found (cwd=${File("").absolutePath})")
+        val bitmapMipmaps = res.walkTopDown()
+            .filter(File::isFile)
+            .filter { it.parentFile?.name?.startsWith("mipmap") == true }
+            .filter { it.extension.lowercase() in setOf("png", "webp", "jpg", "jpeg") }
+            .toList()
+
+        assertTrue(
+            "Legacy bitmap launcher icons conflict with adaptive icons: $bitmapMipmaps",
+            bitmapMipmaps.isEmpty(),
+        )
+    }
 }

@@ -1,11 +1,8 @@
 package com.adshield.app
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.VpnService
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -61,10 +58,6 @@ class MainActivity : ComponentActivity() {
     ) { result ->
         if (result.resultCode == RESULT_OK) startVpn() else preferences.protectionRunning = false
     }
-
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -147,7 +140,6 @@ class MainActivity : ComponentActivity() {
         // First launch: the bundled list is only a fallback, so pull the
         // high-coverage remote lists once in the background.
         lifecycleScope.launch { listManager.ensureInitialSync() }
-        requestNotificationPermission()
     }
 
     override fun onResume() {
@@ -264,14 +256,5 @@ class MainActivity : ComponentActivity() {
     private fun isPrivateDnsActive(): Boolean {
         val manager = getSystemService(ConnectivityManager::class.java) ?: return false
         return PrivateDnsDetector.isActive(manager)
-    }
-
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
     }
 }

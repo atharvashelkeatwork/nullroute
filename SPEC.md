@@ -141,3 +141,9 @@
   - Features, setup tips (Private DNS, Chrome Secure DNS, honest note on first-party YouTube/social feed ads), and build/install commands.
 - Add an `MIT` `LICENSE` file (Copyright 2026 Atharva Shelke).
 - Verify repo cleanliness and pass `./scripts/verify.sh --final`.
+
+### M11: Silent Foreground VPN (Zero Notification Shade Clutter) & Adaptive Icon Enforcement
+- Remove `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />` from `AndroidManifest.xml` and remove all runtime `POST_NOTIFICATIONS` permission requests/dialogs from `MainActivity` or UI screens.
+- Keep `startForeground(...)` intact inside `AdShieldVpnService` (required by Android OS so the VPN stays alive), and configure its notification channel to `NotificationManager.IMPORTANCE_MIN`, `setShowBadge(false)`, and `lockscreenVisibility = Notification.VISIBILITY_SECRET` so Android 13–15 hides the shade card completely (showing only Android's system VPN key) while Android 8–12 stays silent and collapsed.
+- Preserve the verified `36x36` adaptive icon layers (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher*.xml`) and ensure `AndroidManifest.xml` uses `@mipmap/ic_launcher` and `@mipmap/ic_launcher_round` with no conflicting legacy PNG launcher icons in `res/mipmap-*`.
+- Update `README.md` if it mentions notification prompts, and pass `./scripts/verify.sh --final`.

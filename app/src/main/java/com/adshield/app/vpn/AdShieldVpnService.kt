@@ -1,5 +1,6 @@
 package com.adshield.app.vpn
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -528,10 +529,13 @@ class AdShieldVpnService : VpnService() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notification_channel_name),
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_MIN,
         ).apply {
             description = getString(R.string.notification_channel_description)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+            setSound(null, null)
+            enableVibration(false)
         }
         manager.createNotificationChannel(channel)
     }
@@ -556,10 +560,15 @@ class AdShieldVpnService : VpnService() {
         }
     }
 
+    // startForeground() is the system-required path and works without the
+    // notification runtime permission; this refresh is best-effort and stays
+    // silent when the user has not granted notification access.
+    @SuppressLint("NotificationPermission")
     private fun updateNotification() {
         try {
-            getSystemService(NotificationManager::class.java)
-                .notify(NOTIFICATION_ID, buildNotification())
+            val manager = getSystemService(NotificationManager::class.java)
+            if (!manager.areNotificationsEnabled()) return
+            manager.notify(NOTIFICATION_ID, buildNotification())
         } catch (e: Exception) {
             Log.w(TAG, "Could not update the notification", e)
         }
@@ -592,8 +601,10 @@ class AdShieldVpnService : VpnService() {
             )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
     }
 

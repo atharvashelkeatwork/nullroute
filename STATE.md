@@ -1,29 +1,36 @@
 # STATE.md
 
 STATUS: COMPLETE
-CURRENT_MILESTONE: none (M1–M10 finished)
-COMPLETED_MILESTONES: [M1, M2, M3, M4, M5, M6, M7, M8, M9, M10]
-LAST_VERIFICATION: PASS (M10 · `./scripts/verify.sh --final`, 238 JVM tests)
+CURRENT_MILESTONE: none (M1–M11 finished)
+COMPLETED_MILESTONES: [M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11]
+LAST_VERIFICATION: PASS (M11 · `./scripts/verify.sh --final`, 241 JVM tests)
 
-## M10 Completed Work
-- Wrote the GitHub-ready `README.md`: `nullroute` overview (`0.0.0.0 · non-root system-wide android dns sinkhole`), an ASCII architecture diagram of the DNS-only TUN (`10.111.222.1/32` & `fd00:111:222::1/128`) feeding the filter engine, sinkhole synthesis and DoH upstream/watchdog path, the anti-brick & UPI/banking safety guarantees (self-exclusion, 2.5s fail-open watchdog, captive-portal auto-pause, zero AccessibilityService, default UPI/banking bypass, immutable safe allowlist), the feature set, setup tips (Private DNS, Chrome Secure DNS, honest YouTube/social-ads note), and build/install/verify commands.
-- Added the `MIT` `LICENSE` (Copyright 2026 Atharva Shelke).
-- Verified repo cleanliness (`git status` shows only the two intended new files; build outputs remain gitignored) and passed the final gate.
+## M11 Completed Work
+- Removed the `POST_NOTIFICATIONS` manifest permission, the runtime permission launcher and the launch-time prompt from `MainActivity`; the app no longer asks for notification access while `startForeground(...)` keeps the VPN alive.
+- Configured the VPN notification channel as `IMPORTANCE_MIN`, disabled badges, set lock-screen visibility to `VISIBILITY_SECRET`, disabled sound/vibration, and made the ongoing notification silent and secret. `updateNotification()` now skips work when notifications are disabled and documents the intentional no-permission path.
+- Kept the verified 36x36 `n·` adaptive icon geometry (foreground and monochrome marks inside the 30dp safe-radius) and confirmed the manifest uses `@mipmap/ic_launcher` / `@mipmap/ic_launcher_round` with no legacy bitmap mipmaps.
+- Documented the silent foreground notification in `README.md`.
+- Added JVM regression tests for the absent notification permission, adaptive launcher icon references and absence of legacy bitmap mipmaps; extended `verify.sh` with notification-channel, manifest-icon, bitmap-mipmap and icon safe-zone checks.
 
-## M10 Modified Files
-- `README.md` (new)
-- `LICENSE` (new)
+## M11 Modified Files
+- `app/src/main/AndroidManifest.xml`
+- `app/src/main/java/com/adshield/app/MainActivity.kt`
+- `app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt`
+- `app/src/main/res/drawable/ic_launcher_background.xml`
+- `app/src/main/res/drawable/ic_launcher_foreground.xml`
+- `app/src/main/res/drawable/ic_launcher_monochrome.xml`
+- `app/src/test/java/com/adshield/app/MainActivityManifestTest.kt`
+- `scripts/verify.sh`
+- `README.md`
 
 ## Verification
-- `./scripts/verify.sh --final`: PASS. Debug APK assembled at `app/build/outputs/apk/debug/app-debug.apk`, JVM suite green (238 tests, 0 failures/errors/skips), static anti-brick checks passed, and the final artifact/brand/GitHub-readiness checks (including `README.md`, `LICENSE`, `.gitignore`) succeeded.
+- `./scripts/verify.sh --final`: PASS. Debug APK assembled, 241 JVM tests passed with 0 failures/errors/skips, and all static, brand, artifact and GitHub-readiness checks succeeded.
+- `./gradlew lintDebug`: PASS (warnings only; no lint errors).
 - Anti-brick invariants confirmed: DNS-only host routes, self-exclusion + socket protection, fail-open watchdog, captive-portal guard, zero AccessibilityService/YouTube code, UPI/banking bypass intact.
 
 ## Next Action
-None — all milestones through M10 are complete and the final verification gate passes.
+None — all milestones through M11 are complete and the final verification gate passes.
 
 ## Lessons Learned
-- Folder is `~/Projects/nullroute`; `.loop-logs/` and `.loop-commit-msg` are gitignored.
-- Keep `AdShieldVpnService` and the `com.adshield.app` code package: the final gate greps for the service name and the rebrand only specifies `applicationId`.
-- Platform `LruCache` is a no-op in local unit tests; the Apps tab uses a pure-Kotlin LRU so eviction is testable on the JVM.
-- Lint is not part of `verify.sh`; run `./gradlew lintDebug` before closing a beat that touches resources/manifest.
-- `verify.sh --final` is the only gate that checks `README.md`/`LICENSE` presence, so M10 must always run with `--final`.
+- Adaptive icon foreground/monochrome marks MUST stay within radius <= 30dp from center (54,54) on a 108x108 viewport so no launcher mask ever clips them; enforced automatically by scripts/verify.sh.
+- Omitting POST_NOTIFICATIONS on targetSdk 35 lets VpnService run legally as a foreground service with zero notification shade clutter on Android 13-15; `startForeground` still must run, and direct `notify()` refreshes should be best-effort.
