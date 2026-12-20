@@ -6,13 +6,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,94 +28,97 @@ fun YouTubeScreen(
     onAutoSkipChanged: (Boolean) -> Unit,
     onAutoMuteChanged: (Boolean) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(text = "YouTube", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            text = "Companion controls for the official YouTube app.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = "Official app automation",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                SwitchRow(
-                    title = "Auto-skip ads",
-                    subtitle = "Clicks Skip as soon as the button appears",
-                    checked = autoSkipEnabled,
-                    onCheckedChange = onAutoSkipChanged,
-                )
-                SwitchRow(
-                    title = "Auto-mute ads",
-                    subtitle = "Mutes during an ad and restores your exact volume",
-                    checked = autoMuteEnabled,
-                    onCheckedChange = onAutoMuteChanged,
-                )
-
+    Column(modifier = modifier.fillMaxSize()) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (accessibilityEnabled) {
-                            "Accessibility service enabled"
-                        } else {
-                            "Accessibility service disabled"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (accessibilityEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    Button(onClick = onOpenAccessibilitySettings) {
-                        Text("Open settings")
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "YouTube companion",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = companionSummary(
+                                accessibilityEnabled = accessibilityEnabled,
+                                autoSkipEnabled = autoSkipEnabled,
+                                autoMuteEnabled = autoMuteEnabled,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { showSettings = !showSettings }) {
+                        Text(if (showSettings) "Hide" else "Settings")
                     }
                 }
 
-                if (!accessibilityEnabled) {
-                    Text(
-                        text = "Enable AdShield's YouTube accessibility service so auto-skip " +
-                            "and auto-mute can work in the official app.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (showSettings) {
+                    SwitchRow(
+                        title = "Auto-skip ads",
+                        subtitle = "Clicks Skip as soon as the button appears",
+                        checked = autoSkipEnabled,
+                        onCheckedChange = onAutoSkipChanged,
                     )
+                    SwitchRow(
+                        title = "Auto-mute ads",
+                        subtitle = "Mutes during an ad and restores your exact volume",
+                        checked = autoMuteEnabled,
+                        onCheckedChange = onAutoMuteChanged,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (accessibilityEnabled) {
+                                "Accessibility service enabled"
+                            } else {
+                                "Accessibility service disabled"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (accessibilityEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(onClick = onOpenAccessibilitySettings) {
+                            Text("Accessibility settings")
+                        }
+                    }
                 }
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = "Ad-free YouTube tab",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = "The built-in ad-free player is not available in this build yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        AdFreeYouTubeScreen(
+            modifier = Modifier.weight(1f),
+        )
     }
+}
+
+private fun companionSummary(
+    accessibilityEnabled: Boolean,
+    autoSkipEnabled: Boolean,
+    autoMuteEnabled: Boolean,
+): String = buildString {
+    append(if (autoSkipEnabled) "Skip ON" else "Skip OFF")
+    append(" · ")
+    append(if (autoMuteEnabled) "Mute ON" else "Mute OFF")
+    append(" · ")
+    append(if (accessibilityEnabled) "Service ON" else "Service OFF")
 }
