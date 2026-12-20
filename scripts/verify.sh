@@ -29,11 +29,18 @@ if [ -d "app/src/main" ]; then
   fi
 fi
 
+# Check M7 MainActivity configChanges when M7 is active
+  if grep -q "M7" STATE.md && grep -q "STATUS: COMPLETE" STATE.md; then
+    if ! grep -q "configChanges" app/src/main/AndroidManifest.xml; then
+      echo "FAIL: MainActivity missing android:configChanges for YouTube fullscreen rotation!"
+      exit 1
+    fi
+  fi
+
 echo "=== [2/4] Building Debug APK ==="
 if [ ! -f "./gradlew" ]; then
   echo "FAIL: ./gradlew missing."
   exit 1
-fi
 chmod +x ./gradlew
 ./gradlew assembleDebug --no-daemon
 
@@ -64,4 +71,3 @@ if [ "$FINAL_MODE" = true ]; then
   echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
 else
   echo "PASS: Milestone checks succeeded."
-fi

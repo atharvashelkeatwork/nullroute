@@ -61,3 +61,32 @@
   - Fullscreen video support (`WebChromeClient.onShowCustomView` / `onHideCustomView`), top navigation bar (Back, Forward, Reload, Home), and a Clear WebView Data button.
 - Unit tests for both `YouTubeAdSkipController` (mute/restore/debounce/edge cases) and `YouTubeUrlFilter` (blocks ad URLs, allows core playback URLs).
 - Final verification via `./scripts/verify.sh --final`.
+
+### M7: High-Coverage Blocking, Bug-Free YouTube Fullscreen & UI/UX Overhaul
+- **Blocking Power & DNS Completeness (Fixes ~50% eXtreme Test leak):**
+  - Update `DomainFilterEngine` parser to handle ALL standard blocklist formats cleanly and memory-efficiently (streaming line-by-line):
+    1. Hosts format (`0.0.0.0 ad.example.com`, `127.0.0.1 ad.example.com`)
+    2. AdGuard/ABP domain format (`||ad.example.com^`, `@@||safe.example.com^`)
+    3. Plain domain lists (one domain per line, e.g., HaGeZi `pro.txt` and OISD `domainswild2`, ignoring `#` / `!` comments and stripping leading `*.` or `.`).
+  - Configure default enabled remote filter lists with real, high-coverage URLs:
+    - **HaGeZi Multi PRO** (`https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/pro.txt`) — enabled by default
+    - **OISD Big** (`https://big.oisd.nl/domainswild2`) — enabled by default
+    - **StevenBlack Unified** (`https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts`) — optional
+    - **AdGuard DNS Filter** (`https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt`) — optional
+  - Auto-trigger an initial filter list download on first app launch / first VPN start if only the bundled fallback list is present, show a clear loading/sync progress bar + exact active rule count (e.g. `184,230 rules active`), and persist downloaded lists to internal storage so they reload instantly on restart.
+  - Ensure DNS synthesizer handles `QTYPE` `A (1)`, `AAAA (28)`, `CNAME (5)`, `SVCB (64)`, and `HTTPS (65)` for blocked domains (returning `0.0.0.0` for A, `::` for AAAA, and `NODATA`/`NXDOMAIN` with TTL 60s for HTTPS/SVCB/other types so Chrome never stalls or falls back).
+  - Add a dismissible tip on the Dashboard warning users to disable **Chrome → Settings → Privacy and security → Use secure DNS** so Chrome doesn't bypass local VPN DNS.
+- **YouTube Tab (`AdFreeYouTubeScreen`) Bug Fixes & Native-Like UX:**
+  - Add `android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"` to `MainActivity` in `AndroidManifest.xml` so rotating to landscape NEVER destroys the Activity or resets video playback.
+  - Retain a single `WebView` instance across recompositions and tab switches (do not reload `m.youtube.com` when switching between Dashboard and YouTube tabs).
+  - Fix fullscreen playback (`WebChromeClient.onShowCustomView` / `onHideCustomView`):
+    - Render the fullscreen custom view in a dedicated full-screen overlay above the Scaffold, hiding the bottom navigation bar and top toolbar.
+    - Hide system status/navigation bars via `WindowInsetsControllerCompat` (sticky immersive mode) and request `ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE` while fullscreen, restoring `SCREEN_ORIENTATION_UNSPECIFIED` and system bars on exit.
+    - Intercept system Back press via `BackHandler`: exit fullscreen first, else `webView.goBack()`, else normal back navigation.
+  - Enable `domStorageEnabled = true`, `javaScriptEnabled = true`, `mediaPlaybackRequiresUserGesture = false`, third-party cookie support (so login persists), and hardware acceleration.
+  - Make the top YouTube control bar ultra-compact (slim single row: Back, Reload, Home, Clear Data, subtle progress bar) so maximum vertical screen space goes to YouTube.
+- **App-Wide Material 3 UI/UX Polish:**
+  - Clean, modern dark-first Material 3 theme (`enableEdgeToEdge()` with proper `Scaffold` + `statusBarsPadding()` / `navigationBarsPadding()` so nothing overlaps the camera cutout or gesture bar).
+  - **Dashboard:** Centered hero shield power button with clear ON/OFF/PAUSED visual state, compact 3-stat row (Blocked, Allowed, Active Rules), sleek upstream DNS selector chips, and compact expandable status cards for Private DNS / Chrome Secure DNS / YouTube Auto-Skip.
+  - **Logs, Apps & Lists tabs:** Crisp cards, fast search bars, clear empty states, pull/button refresh with spinner + last-updated timestamp, and zero janky scrolling.
+- Add JVM unit tests verifying: (1) plain-domain + wildcard + AdGuard + hosts parsing, (2) blocked DNS synthesis for `HTTPS (65)` and `SVCB (64)` queries, and (3) `MainActivity` manifest `configChanges` intact.
