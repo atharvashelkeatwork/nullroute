@@ -10,39 +10,44 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.adshield.app.apps.InstalledAppsRepository
+import com.adshield.app.filter.FilterListManager
+import com.adshield.app.filter.FilterUpdateScheduler
+import com.adshield.app.filter.UserRuleSet
+import com.adshield.app.filter.UserRulesRepository
+import com.adshield.app.log.QueryLogRepository
+import com.adshield.app.ui.AdShieldApp
+import com.adshield.app.ui.AdShieldTheme
+import com.adshield.app.upstream.DohPreset
 import com.adshield.app.vpn.AdShieldVpnService
 import com.adshield.app.vpn.PrivateDnsDetector
 import com.adshield.app.vpn.VpnPreferences
 import com.adshield.app.vpn.VpnStatus
 import com.adshield.app.vpn.VpnStatusRepository
+import com.adshield.app.youtube.AccessibilityServiceState
+import com.adshield.app.youtube.YouTubePreferences
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var preferences: VpnPreferences
+    private lateinit var userRules: UserRulesRepository
+    private lateinit var youtubePreferences: YouTubePreferences
+    private lateinit var listManager: FilterListManager
+    private lateinit var appsRepository: InstalledAppsRepository
+
     private var privateDnsActive by mutableStateOf(false)
+    private var accessibilityEnabled by mutableStateOf(false)
+    private var bypassedPackages by mutableStateOf<Set<String>>(emptySet())
+    private var userRuleSet by mutableStateOf(UserRuleSet.EMPTY)
+    private var dohPreset by mutableStateOf(DohPreset.CLOUDFLARE)
+    private var autoStartOnBoot by mutableStateOf(false)
+    private var autoSkipEnabled by mutableStateOf(true)
+    private var autoMuteEnabled by mutableStateOf(true)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -56,33 +61,84 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         preferences = VpnPreferences(this)
+        userRules = UserRulesRepository(this)
+        youtubePreferences = YouTubePreferences(this)
+        listManager = FilterListManager(this)
+        appsRepository = InstalledAppsRepository(this)
+
+        bypassedPackages = preferences.bypassPackages
+        userRuleSet = userRules.snapshot()
+        dohPreset = preferences.dohPreset
+        autoStartOnBoot = preferences.autoStartOnBoot
+        autoSkipEnabled = youtubePreferences.autoSkipEnabled
+        autoMuteEnabled = youtubePreferences.autoMuteEnabled
         privateDnsActive = isPrivateDnsActive()
+        accessibilityEnabled = isAccessibilityEnabled()
 
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    val status by VpnStatusRepository.holder.status.collectAsState()
-                    var autoStart by remember { mutableStateOf(preferences.autoStartOnBoot) }
-                    Dashboard(
-                        status = status,
-                        autoStart = autoStart,
-                        privateDnsActive = privateDnsActive || status.privateDnsActive,
-                        onToggleProtection = { if (status.running) stopVpn() else requestVpn() },
-                        onAutoStartChange = {
-                            autoStart = it
-                            preferences.autoStartOnBoot = it
-                        },
-                    )
-                }
+            AdShieldTheme {
+                val status by VpnStatusRepository.holder.status.collectAsState()
+                val logEntries by QueryLogRepository.store.entries.collectAsState()
+
+                AdShieldApp(
+                    status = status,
+                    privateDnsActive = privateDnsActive || status.privateDnsActive,
+                    dohPreset = dohPreset,
+                    autoStartOnBoot = autoStartOnBoot,
+                    logEntries = logEntries,
+                    bypassedPackages = bypassedPackages,
+                    userRules = userRuleSet,
+                    accessibilityEnabled = accessibilityEnabled,
+                    autoSkipEnabled = autoSkipEnabled,
+                    autoMuteEnabled = autoMuteEnabled,
+                    appsRepository = appsRepository,
+                    listManager = listManager,
+                    onToggleProtection = { toggleProtection(status) },
+                    onDohPresetSelected = ::selectDohPreset,
+                    onAutoStartChanged = {
+                        autoStartOnBoot = it
+                        preferences.autoStartOnBoot = it
+                    },
+                    onAutoSkipChanged = {
+                        autoSkipEnabled = it
+                        youtubePreferences.autoSkipEnabled = it
+                    },
+                    onAutoMuteChanged = {
+                        autoMuteEnabled = it
+                        youtubePreferences.autoMuteEnabled = it
+                    },
+                    onOpenAccessibilitySettings = {
+                        AccessibilityServiceState.openSettings(this)
+                    },
+                    onAllowDomain = ::allowDomain,
+                    onBlockDomain = ::blockDomain,
+                    onClearLog = { QueryLogRepository.store.clear() },
+                    onBypassChanged = ::setBypass,
+                    onListsChanged = ::restartProtectionIfActive,
+                )
             }
         }
+
+        FilterUpdateScheduler.schedule(this)
         requestNotificationPermission()
     }
 
     override fun onResume() {
         super.onResume()
         privateDnsActive = isPrivateDnsActive()
+        accessibilityEnabled = isAccessibilityEnabled()
+    }
+
+    // --- protection --------------------------------------------------------
+
+    private fun toggleProtection(status: VpnStatus) {
+        when {
+            status.running -> stopVpn()
+            status.paused -> resumeVpn()
+            else -> requestVpn()
+        }
     }
 
     private fun requestVpn() {
@@ -97,16 +153,71 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun resumeVpn() {
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, AdShieldVpnService::class.java).setAction(AdShieldVpnService.ACTION_RESUME),
+        )
+    }
+
     private fun stopVpn() {
         startService(
             Intent(this, AdShieldVpnService::class.java).setAction(AdShieldVpnService.ACTION_STOP),
         )
     }
 
+    /** Rebuilds the filter pipeline so rule/settings changes apply immediately. */
+    private fun restartProtectionIfActive() {
+        val status = VpnStatusRepository.holder.status.value
+        if (!status.running && !status.paused) return
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, AdShieldVpnService::class.java).setAction(AdShieldVpnService.ACTION_RESTART),
+        )
+    }
+
+    // --- settings and rules -------------------------------------------------
+
+    private fun selectDohPreset(preset: DohPreset) {
+        if (preset == dohPreset) return
+        dohPreset = preset
+        preferences.dohPreset = preset
+        restartProtectionIfActive()
+    }
+
+    private fun allowDomain(domain: String) {
+        userRuleSet = userRules.allow(domain)
+        restartProtectionIfActive()
+    }
+
+    private fun blockDomain(domain: String) {
+        userRuleSet = userRules.block(domain)
+        restartProtectionIfActive()
+    }
+
+    private fun setBypass(packageName: String, bypassed: Boolean) {
+        val updated = if (bypassed) {
+            bypassedPackages + packageName
+        } else {
+            bypassedPackages - packageName
+        }
+        if (updated == bypassedPackages) return
+        preferences.bypassPackages = updated
+        bypassedPackages = updated
+        restartProtectionIfActive()
+    }
+
+    // --- environment --------------------------------------------------------
+
     private fun isPrivateDnsActive(): Boolean {
         val manager = getSystemService(ConnectivityManager::class.java) ?: return false
         return PrivateDnsDetector.isActive(manager)
     }
+
+    private fun isAccessibilityEnabled(): Boolean = AccessibilityServiceState.isEnabled(
+        this,
+        YouTubePreferences.ACCESSIBILITY_SERVICE_CLASS,
+    )
 
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -115,84 +226,5 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-    }
-}
-
-@Composable
-private fun Dashboard(
-    status: VpnStatus,
-    autoStart: Boolean,
-    privateDnsActive: Boolean,
-    onToggleProtection: () -> Unit,
-    onAutoStartChange: (Boolean) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            text = androidx.compose.ui.res.stringResource(R.string.dashboard_title),
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Text(
-            text = androidx.compose.ui.res.stringResource(
-                if (status.running) R.string.dashboard_status_running else R.string.dashboard_status_stopped,
-            ),
-            style = MaterialTheme.typography.titleMedium,
-        )
-
-        if (privateDnsActive) {
-            WarningCard(androidx.compose.ui.res.stringResource(R.string.dashboard_private_dns_warning))
-        }
-        if (status.captivePortalActive) {
-            WarningCard(androidx.compose.ui.res.stringResource(R.string.dashboard_captive_portal))
-        }
-        if (status.paused) {
-            Text(
-                text = androidx.compose.ui.res.stringResource(
-                    R.string.dashboard_paused,
-                    status.pauseReason?.name ?: "?",
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        Button(onClick = onToggleProtection, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                androidx.compose.ui.res.stringResource(
-                    if (status.running) R.string.dashboard_stop else R.string.dashboard_start,
-                ),
-            )
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = androidx.compose.ui.res.stringResource(R.string.dashboard_auto_start),
-                modifier = Modifier.weight(1f),
-            )
-            Switch(checked = autoStart, onCheckedChange = onAutoStartChange)
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(androidx.compose.ui.res.stringResource(R.string.dashboard_blocked, status.blockedQueries))
-            Text(androidx.compose.ui.res.stringResource(R.string.dashboard_allowed, status.allowedQueries))
-            Text(androidx.compose.ui.res.stringResource(R.string.dashboard_failed, status.failedQueries))
-        }
-    }
-}
-
-@Composable
-private fun WarningCard(message: String) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(16.dp),
-        )
     }
 }

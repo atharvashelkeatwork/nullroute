@@ -13,6 +13,8 @@
 
     <string name="tile_label">AdShield</string>
 
+    <string name="accessibility_service_description">Skips and mutes ads in the official YouTube app. Only YouTube is ever inspected, and your media volume is restored afterwards.</string>
+
     <string name="dashboard_title">AdShield</string>
     <string name="dashboard_status_running">Protection is on</string>
     <string name="dashboard_status_stopped">Protection is off</string>

@@ -1,100 +1,109 @@
 # STATE.md
 
 STATUS: IN_PROGRESS
-CURRENT_MILESTONE: M5
-COMPLETED_MILESTONES: [M1, M2, M3, M4]
-LAST_VERIFICATION: PASS (./scripts/verify.sh, 173 JVM tests, 0 failures, debug APK built)
+CURRENT_MILESTONE: M6
+COMPLETED_MILESTONES: [M1, M2, M3, M4, M5]
+LAST_VERIFICATION: PASS (./scripts/verify.sh, 224 JVM tests, 0 failures, debug APK built)
 
-## Completed This Beat (M4)
-- `vpn/AdShieldVpnService` (extends `VpnService`):
-  - Foreground service with a low-priority ongoing notification and a Pause/Resume action.
-  - Strictly DNS-only TUN: local addresses `10.111.222.2/32` and `fd00:111:222::2/128`,
-    DNS servers `10.111.222.1` / `fd00:111:222::1`, and ONLY host routes to those two
-    resolvers. No default route is ever added.
-  - `addDisallowedApplication(packageName)` for self plus every user-bypassed package.
-  - Upstream sockets are protected twice: `SocketProtector` for UDP and
-    `ProtectingSocketFactory` for OkHttp/DoH.
-  - Read loop on a dedicated thread feeding bounded coroutines; responses are written
-    under a lock. A reader that dies unexpectedly tears the TUN down (fail open).
-  - Wi-Fi/cellular handoff: the default-network callback clears the DNS cache, evicts
-    OkHttp connections and re-follows the default underlying network.
-  - Watchdog integration: after 5 consecutive upstream failures the TUN is closed so
-    system DNS takes over again; protection resumes when the network is validated or
-    the user taps Resume. Captive portals bypass filtering while keeping the TUN.
-  - Boot opt-in (`VpnBootReceiver`) and Quick Settings tile (`AdShieldTileService`).
-- Pure-Kotlin engine (all unit tested on the JVM):
-  - `DnsQueryProcessor`: block locally / forward upstream / SERVFAIL on failure;
-    `bypassFiltering` is consulted per query for captive portal and fail-open.
-  - `DnsTunEngine`: TUN packet -> UDP response or TCP session -> response packets.
-  - `DnsTcpSessionManager`: SYN-ACK, ISN reuse on retransmitted SYN, retransmission
-    trimming, out-of-order re-ACK, FIN/RST, LRU eviction, idle expiry, and MTU-sized
-    segmentation of large DNS-over-TCP answers.
-  - `IpTcpResponseBuilder`: IPv4/IPv6 TCP packets with valid IP/TCP checksums.
-  - `VpnTunConfig` (DNS-only route model), `VpnStatus`/`VpnStatusHolder` (counters,
-    pause reasons, watchdog/private-DNS mirror), `VpnPreferences`, `PrivateDnsDetector`.
-- Extended `Checksums` with `tcpChecksum` (shared pseudo-header code; UDP output
-  unchanged) and `DnsResponseSynthesizer.synthesizeError` for SERVFAIL responses.
-- Minimal functional dashboard in `MainActivity`: start/stop protection (with the
-  system VPN consent flow), boot auto-start switch, Private DNS warning banner,
-  captive-portal banner, pause reason and live blocked/allowed/failed counters.
+## Completed This Beat (M5)
+- **Tabbed Compose UI** (`ui/`): Material 3 bottom navigation with Dashboard, YouTube,
+  Logs, Apps and Lists tabs.
+  - Dashboard: big protection toggle, Private DNS warning, captive-portal/paused
+    banners, live blocked/allowed/failed counters, DoH preset chips, YouTube
+    companion status card and boot auto-start switch.
+  - Logs: live searchable DNS feed (All/Blocked/Allowed/Failed chips) with one-tap
+    Allow/Block per domain, user-rule badge and Clear.
+  - Apps: searchable launcher-app list with per-app bypass switches.
+  - Lists: remote-list toggles, last-update/rule-count metadata, manual update.
+  - YouTube: auto-skip/auto-mute opt-ins plus accessibility-service status and a
+    shortcut to Android accessibility settings.
+- **Query log** (`log/`): bounded (500) thread-safe `QueryLogStore` exposed as a
+  `StateFlow`; the VPN service records every Blocked/Allowed/Failed outcome with
+  domain, reason/upstream source and timestamp.
+- **User rules** (`filter/`): `UserRuleSet` moves a domain between allow and block
+  on every decision; persisted by `UserRulesRepository` (SharedPreferences).
+- **Remote filter lists**: `FilterListCatalog` (StevenBlack, OISD, Hagezi Pro),
+  atomic `FilterListStore` (write + fsync + `Files.move(ATOMIC_MOVE)`), validated
+  downloads (`FilterListUpdater`), OkHttp-backed `FilterListManager`, WorkManager
+  `FilterUpdateWorker` scheduled every 24h with a network constraint.
+- **Rule assembly**: `RuleSetAssembler` + `FilterRuleProvider` feed bundled assets,
+  enabled downloaded lists and user allow/block rules into the VPN's
+  `DomainFilterEngine`.
+- **Live reconfiguration**: `AdShieldVpnService.ACTION_RESTART` tears the pipeline
+  down and re-initializes it, so DoH preset, bypass, list and user-rule changes
+  apply immediately; per-app bypass changes also restart the TUN.
+- Added `androidx.work:work-runtime-ktx` and Compose `material-icons-core`, plus the
+  launcher `<queries>` manifest element for the Apps tab.
 
-## Modified Files (M4)
-- `app/src/main/AndroidManifest.xml` (VPN service, tile, boot receiver; FGS,
-  notification, boot permissions)
-- `app/src/main/res/values/strings.xml`, `app/src/main/res/drawable/ic_shield.xml`
+## Modified Files (M5)
+- `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`,
+  `app/src/main/res/values/strings.xml`
 - `app/src/main/java/com/adshield/app/MainActivity.kt`
-- `app/src/main/java/com/adshield/app/dns/Checksums.kt`,
-  `app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt`
-- `app/src/main/java/com/adshield/app/vpn/`: `VpnTunConfig.kt`, `VpnStatus.kt`,
-  `DnsQueryProcessor.kt`, `DnsTunEngine.kt`, `IpTcpResponseBuilder.kt`,
-  `DnsTcpSessionManager.kt`, `ProtectingSocketFactory.kt`, `PrivateDnsDetector.kt`,
-  `VpnPreferences.kt`, `AdShieldVpnService.kt`, `AdShieldTileService.kt`,
-  `VpnBootReceiver.kt`
-- Tests in `app/src/test/java/com/adshield/app/vpn/`: `VpnTestData.kt`,
-  `VpnTunConfigTest.kt`, `VpnStatusHolderTest.kt`, `DnsQueryProcessorTest.kt`,
-  `IpTcpResponseBuilderTest.kt`, `DnsTcpSessionManagerTest.kt`, `DnsTunEngineTest.kt`,
-  `ProtectingSocketFactoryTest.kt`
+- `app/src/main/java/com/adshield/app/vpn/AdShieldVpnService.kt`
+- New `app/src/main/java/com/adshield/app/ui/`: `Theme.kt`, `AppTab.kt`,
+  `Components.kt`, `AdShieldApp.kt`, `DashboardScreen.kt`, `LogsScreen.kt`,
+  `AppsScreen.kt`, `ListsScreen.kt`, `YouTubeScreen.kt`
+- New `app/src/main/java/com/adshield/app/log/QueryLog.kt`
+- New `app/src/main/java/com/adshield/app/apps/InstalledApps.kt`
+- New `app/src/main/java/com/adshield/app/youtube/`: `YouTubePreferences.kt`,
+  `AccessibilityServiceState.kt`
+- New `app/src/main/java/com/adshield/app/filter/`: `UserRuleSet.kt`,
+  `UserRulesRepository.kt`, `FilterListCatalog.kt`, `FilterListStore.kt`,
+  `FilterListPreferences.kt`, `FilterListUpdater.kt`, `FilterListManager.kt`,
+  `FilterUpdateWorker.kt`, `FilterUpdateScheduler.kt`, `RuleSetAssembler.kt`,
+  `FilterRuleProvider.kt`
+- New `app/src/main/res/xml/youtube_ad_skip_service_config.xml` (YouTube-scoped
+  accessibility config, referenced by the M6 service)
+- Tests: `log/QueryLogStoreTest.kt` (9), `filter/UserRuleSetTest.kt` (9),
+  `filter/RuleSetAssemblerTest.kt` (6), `filter/FilterListStoreTest.kt` (9),
+  `filter/FilterListUpdaterTest.kt` (7), `apps/AppListFilterTest.kt` (5),
+  `youtube/AccessibilityServiceMatcherTest.kt` (6)
 
-Earlier milestones (unchanged this beat) live in `filter/`, `dns/`, `upstream/` and
-their test packages.
+Earlier milestones (unchanged this beat) live in `filter/`, `dns/`, `upstream/`,
+`vpn/` and their test packages.
 
 ## Verification Summary
 `./scripts/verify.sh` → PASS:
-- Static anti-brick/privacy invariants: no full-tunnel routes, VpnService present with
-  `addDisallowedApplication`, no unscoped accessibility service.
+- Static anti-brick/privacy invariants: no full-tunnel routes, VpnService with
+  self-exclusion, accessibility config scoped to `com.google.android.youtube`.
 - `assembleDebug`: BUILD SUCCESSFUL, `app/build/outputs/apk/debug/app-debug.apk`.
-- `testDebugUnitTest`: 173 tests, 0 failures, 0 errors.
-  - New M4 suite (55): DnsTcpSessionManagerTest 14, DnsQueryProcessorTest 12,
-    DnsTunEngineTest 7, IpTcpResponseBuilderTest 7, VpnStatusHolderTest 7,
-    VpnTunConfigTest 6, ProtectingSocketFactoryTest 2.
-  - Existing suites (118): filter 23, DNS wire 50, upstream 45.
+- `testDebugUnitTest`: 224 tests, 0 failures, 0 errors.
+  - New M5 suites (51): QueryLogStore 9, UserRuleSet 9, FilterListStore 9,
+    FilterListUpdater 7, RuleSetAssembler 6, AppListFilter 5,
+    AccessibilityServiceMatcher 6.
+  - Existing suites (173): filter 23, DNS wire 50, upstream 45, VPN 55.
 
 ## Next Action
-M5: Jetpack Compose UI (Dashboard, YouTube, Logs, Apps, Lists tabs), query log with
-one-tap allow/block, per-app bypass list wired to `VpnPreferences.bypassPackages`,
-and the WorkManager filter updater with atomic swap. Then gate with
-`./scripts/verify.sh`.
+M6: YouTube Companion.
+- Mode A: `YouTubeAdSkipAccessibilityService` + manifest/XML scoping, pure-Kotlin
+  `YouTubeAdSkipController` (skip-node matching with ≥750ms debounce, ad markers,
+  save-once/mute/restore volume, user opt-in toggles).
+- Mode B: `AdFreeYouTubeScreen` WebView tab (`https://m.youtube.com`),
+  `YouTubeUrlFilter` for ad/tracker requests (never `googlevideo.com` or player
+  scripts), injected CSS/MutationObserver, fullscreen support, top nav bar and
+  Clear WebView Data.
+- Unit tests for controller and URL filter, then `./scripts/verify.sh --final`.
 
 ## Lessons Learned
-- Fail-open has to tear the TUN down, not merely bypass the filter. Bypassing only
-  helps when the upstream still works (captive portals); with a dead upstream the
-  only way to restore internet is to let the system DNS take over by closing the
-  interface.
-- Self-exclusion also solves the DoH bootstrap loop: OkHttp resolves
-  `cloudflare-dns.com` etc. as part of our own (disallowed) app, so it never
-  re-enters our TUN.
-- Private DNS must be detected on non-VPN networks. While the VPN is up, the
-  default network's `LinkProperties` belong to the VPN, so scan all networks and
-  skip `TRANSPORT_VPN` before checking `isPrivateDnsActive`.
-- Android 14+ foreground services need a type: a VPN uses `systemExempted` with
-  `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`; the three-arg `startForeground` is guarded
-  to API 34+.
-- DNS-over-TCP needs real session state: ISN reuse on SYN retransmission,
-  trimming of retransmitted bytes, re-ACK of future segments, and MTU-sized
-  segmentation of large answers (the TUN drops oversized packets).
-- A TUN reader that dies while protection is on blackholes DNS: its `finally`
-  must fail open.
-- `VpnAddress` validates its prefix via a computed getter so the check works
-  during `init` regardless of declaration order.
-- `./scripts/verify.sh` greps source text for `VpnService`; the M4 service now
-  satisfies the self-exclusion invariant for real.
+- Room was intentionally not added: the query log is a bounded in-memory
+  `StateFlow` and user rules persist in SharedPreferences. This keeps every
+  decision path JVM-testable without KSP/Robolectric while still surviving app
+  restarts for user rules. WorkManager (explicitly required for 24h updates) was
+  added.
+- `DomainFilterEngine` is an immutable snapshot built when the TUN is established.
+  Any rule, list, bypass or DoH change therefore needs a pipeline restart;
+  `ACTION_RESTART` also resets `initialised` so a paused session picks up new rules
+  on resume.
+- Atomic list swap: write to `.tmp`, fsync, then `Files.move(ATOMIC_MOVE)`. An
+  invalid or half-downloaded list is rejected before the move, so active filters
+  are never cleared by a broken download.
+- Background WorkManager updates cannot restart a foreground service on modern
+  Android; newly downloaded lists apply on the next VPN start (manual updates from
+  the Lists tab restart immediately).
+- `verify.sh` greps source text for `AccessibilityService`, which matches helper
+  class names too; the YouTube-scoped `res/xml` config is already in place so the
+  invariant check stays meaningful.
+- SharedPreferences `StringSet` values are mutable aliases: copy on read and on
+  write (`toSet()`), otherwise UI and service can observe each other's edits.
+- The query log and VPN status are process-wide singletons; the VPN service and
+  the Compose UI share them, so no binding or IPC is needed for the live feed.

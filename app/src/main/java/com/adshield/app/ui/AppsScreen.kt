@@ -1,0 +1,112 @@
+package com.adshield.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.adshield.app.apps.AppListFilter
+import com.adshield.app.apps.InstalledApp
+import com.adshield.app.apps.InstalledAppsRepository
+
+@Composable
+fun AppsScreen(
+    repository: InstalledAppsRepository,
+    bypassedPackages: Set<String>,
+    onBypassChanged: (String, Boolean) -> Unit,
+) {
+    var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var search by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        apps = repository.loadLaunchableApps()
+        loading = false
+    }
+
+    val filtered = remember(apps, search) { AppListFilter.filter(apps, search) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text = "Per-app bypass", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            text = "Excluded apps use the normal network and are never filtered. " +
+                "Use this for banking, UPI or work apps.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search apps") },
+            singleLine = true,
+        )
+
+        if (loading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Text(
+                text = "${filtered.size} apps · ${bypassedPackages.size} bypassed",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(filtered, key = { it.packageName }) { app ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = app.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = app.packageName + if (app.isSystemApp) " · system" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = app.packageName in bypassedPackages,
+                            onCheckedChange = { onBypassChanged(app.packageName, it) },
+                        )
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}

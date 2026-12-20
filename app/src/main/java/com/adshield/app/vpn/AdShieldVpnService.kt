@@ -18,8 +18,9 @@ import androidx.core.app.NotificationCompat
 import com.adshield.app.MainActivity
 import com.adshield.app.R
 import com.adshield.app.filter.DomainFilterEngine
-import com.adshield.app.filter.FilterRuleSet
-import com.adshield.app.filter.ImmutableSafeAllowlist
+import com.adshield.app.filter.FilterRuleProvider
+import com.adshield.app.log.QueryLogOutcome
+import com.adshield.app.log.QueryLogRepository
 import com.adshield.app.upstream.CaptivePortalMonitor
 import com.adshield.app.upstream.ConnectivityWatchdog
 import com.adshield.app.upstream.DnsResponseCache
@@ -36,6 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
@@ -71,6 +73,7 @@ class AdShieldVpnService : VpnService() {
     private lateinit var preferences: VpnPreferences
 
     private var watchdog: ConnectivityWatchdog? = null
+    private var watchdogJob: Job? = null
     private var captivePortalMonitor: CaptivePortalMonitor? = null
     private var upstreamCache: DnsResponseCache? = null
     private var okHttpClient: OkHttpClient? = null
@@ -129,6 +132,7 @@ class AdShieldVpnService : VpnService() {
             }
 
             ACTION_RESUME -> resumeProtection()
+            ACTION_RESTART -> restartPipeline()
             else -> ensureStarted()
         }
         return START_STICKY
@@ -165,15 +169,7 @@ class AdShieldVpnService : VpnService() {
     private fun initialize() {
         if (initialised.get()) return
 
-        val safeAllowlistText = readAsset("safe_allowlist.txt")
-        val blocklistText = readAsset("default_blocklist.txt")
-
-        val filterEngine = DomainFilterEngine(
-            FilterRuleSet(
-                safeAllowlist = ImmutableSafeAllowlist.fromText(safeAllowlistText),
-                blocklistRules = listOf(blocklistText),
-            ),
-        )
+        val filterEngine = DomainFilterEngine(FilterRuleProvider(this).build())
 
         val watchdog = ConnectivityWatchdog()
         this.watchdog = watchdog
@@ -220,7 +216,7 @@ class AdShieldVpnService : VpnService() {
 
         scope.launch {
             watchdog.state.collect { state -> onWatchdogState(state) }
-        }
+        }.also { watchdogJob = it }
 
         initialised.set(true)
     }
@@ -334,9 +330,32 @@ class AdShieldVpnService : VpnService() {
 
         for (outcome in result.outcomes) {
             when (outcome) {
-                is QueryOutcome.Blocked -> statusHolder.recordBlocked()
-                is QueryOutcome.Allowed -> statusHolder.recordAllowed()
-                is QueryOutcome.Failed -> statusHolder.recordFailed()
+                is QueryOutcome.Blocked -> {
+                    statusHolder.recordBlocked()
+                    QueryLogRepository.store.record(
+                        outcome.domain,
+                        QueryLogOutcome.BLOCKED,
+                        outcome.decision.reason.name,
+                    )
+                }
+
+                is QueryOutcome.Allowed -> {
+                    statusHolder.recordAllowed()
+                    QueryLogRepository.store.record(
+                        outcome.domain,
+                        QueryLogOutcome.ALLOWED,
+                        outcome.source,
+                    )
+                }
+
+                is QueryOutcome.Failed -> {
+                    statusHolder.recordFailed()
+                    QueryLogRepository.store.record(
+                        outcome.domain,
+                        QueryLogOutcome.FAILED,
+                        outcome.attemptedSources.joinToString(","),
+                    )
+                }
             }
         }
         for (response in result.packets) {
@@ -360,6 +379,26 @@ class AdShieldVpnService : VpnService() {
         statusHolder.onPaused(reason)
         preferences.protectionRunning = false
         updateNotification()
+    }
+
+    /** Rebuilds the DNS pipeline (rules, upstream preset, bypass list) and re-establishes the TUN. */
+    private fun restartPipeline() {
+        closeTun()
+        teardownPipeline()
+        ensureStarted()
+    }
+
+    private fun teardownPipeline() {
+        watchdogJob?.cancel()
+        watchdogJob = null
+        captivePortalMonitor?.stop()
+        captivePortalMonitor = null
+        watchdog = null
+        upstreamCache = null
+        okHttpClient = null
+        upstreamClient = null
+        engine = null
+        initialised.set(false)
     }
 
     private fun resumeProtection() {
@@ -412,9 +451,8 @@ class AdShieldVpnService : VpnService() {
 
     override fun onDestroy() {
         closeTun()
+        teardownPipeline()
         scope.cancel()
-        captivePortalMonitor?.stop()
-        captivePortalMonitor = null
         unregisterNetworkCallbacks()
         preferences.protectionRunning = false
         statusHolder.onStopped()
@@ -561,9 +599,6 @@ class AdShieldVpnService : VpnService() {
         else -> getString(R.string.notification_protecting, status.blockedQueries)
     }
 
-    private fun readAsset(name: String): String =
-        assets.open(name).bufferedReader().use { it.readText() }
-
     companion object {
         private const val TAG = "AdShieldVpnService"
 
@@ -571,6 +606,7 @@ class AdShieldVpnService : VpnService() {
         const val ACTION_STOP = "com.adshield.app.action.STOP"
         const val ACTION_PAUSE = "com.adshield.app.action.PAUSE"
         const val ACTION_RESUME = "com.adshield.app.action.RESUME"
+        const val ACTION_RESTART = "com.adshield.app.action.RESTART"
 
         const val CHANNEL_ID = "adshield_vpn"
         const val NOTIFICATION_ID = 1001
