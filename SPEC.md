@@ -115,3 +115,29 @@
 - **Verification:**
   - Keep all DNS VPN blocking (M1–M5 + M7 500k+ rule engine & Material 3 UI) intact and add/update JVM unit tests covering the default UPI/banking bypass seeding.
   - Ensure `./scripts/verify.sh --final` passes with zero AccessibilityService or YouTube references remaining.
+
+### M9: Full `nullroute` Rebrand, Concept 2 Logo & OpenCode × Google UX Overhaul
+- **Branding & Identity:**
+  - Set `rootProject.name = "nullroute"` in `settings.gradle.kts` and `applicationId = "com.nullroute.app"` in `app/build.gradle.kts`.
+  - Update all user-visible strings, launcher label, notification channel, and Quick Settings tile to `nullroute`.
+  - Implement Concept 2 (`n·` Broken Route Monogram) per `DESIGN.md`: `ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher.xml`, `mipmap-anydpi-v26/ic_launcher_round.xml`, and `ic_nullroute.xml`.
+  - Wire `@mipmap/ic_launcher`, `@mipmap/ic_launcher_round`, and `@drawable/ic_nullroute` in `AndroidManifest.xml`.
+- **OpenCode Theme System (Follow System + 1-Tap Override):**
+  - Bundle `JetBrains Mono` Regular/Medium/Bold TTF files in `app/src/main/res/font/`.
+  - Implement `NullRouteTheme` supporting `ThemeMode.SYSTEM` (default), `ThemeMode.DARK` (Dark TUI), and `ThemeMode.LIGHT` (Light Paper) persisted in preferences, with a 1-tap switcher pill in the Dashboard top bar.
+  - Apply `fontFeatureSettings = "tnum"` to all counters/timestamps, sharp `4.dp`/`6.dp` radii, and flat `1.dp` hairline borders.
+- **Google-Grade UX Tempo & Zero-Jank Optimization:**
+  - Integrate `androidx.core:core-splashscreen` for instant zero-flash startup.
+  - Implement async `AppIconCache` (`LruCache<String, ImageBitmap>` on `Dispatchers.IO`) for 120fps scrolling on the **Apps** tab.
+  - Add optimistic UI updates + tactile Android haptics on master toggle, upstream selector, theme pill, per-app bypass, and log actions.
+  - Upgrade **Logs** tab with instant filter chips (`ALL`, `BLOCKED`, `ALLOWED`), 150ms debounced search, stable keys/`contentType`, and 1-tap Allow/Block with **Undo** Snackbar.
+  - Add/update JVM unit tests for `ThemeMode` persistence/cycling, `AppIconCache`, and log filtering.
+
+### M10: GitHub Release Readiness (`README.md`, `LICENSE` & Final Polish)
+- Write a crisp, professional `README.md` at the repo root covering:
+  - `nullroute` overview (`0.0.0.0 · Non-root system-wide Android DNS sinkhole`).
+  - ASCII architecture diagram showing DNS-only TUN routing (`10.111.222.1/32` & `fd00:111:222::1/128`).
+  - Anti-brick & UPI/banking safety guarantees (self-exclusion, 2.5s fail-open watchdog, captive portal auto-pause, zero AccessibilityService, default UPI/banking bypass, immutable safe-allowlist).
+  - Features, setup tips (Private DNS, Chrome Secure DNS, honest note on first-party YouTube/social feed ads), and build/install commands.
+- Add an `MIT` `LICENSE` file (Copyright 2026 Atharva Shelke).
+- Verify repo cleanliness and pass `./scripts/verify.sh --final`.

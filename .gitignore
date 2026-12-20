@@ -1,9 +1,21 @@
+# Build outputs & Gradle
 .gradle/
 build/
+app/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local machine & IDE config
 local.properties
 .idea/
 *.iml
 .DS_Store
-captures/
-.externalNativeBuild/
-.cxx/
+
+# Autonomous loop artifacts
+.loop-logs/
+.loop-commit-msg
+HELP_REQUEST.md
+GUIDANCE.md

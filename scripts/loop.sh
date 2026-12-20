@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MAX_BEATS="${MAX_BEATS:-30}"
+MAX_BEATS="${MAX_BEATS:-20}"
 PRIMARY_MODEL="${PRIMARY_MODEL:-opencode/subq-savant-1.4-free}"
 FALLBACK_MODEL="${FALLBACK_MODEL:-opencode/big-pickle}"
 ACTIVE_MODEL="$PRIMARY_MODEL"
@@ -9,7 +9,6 @@ LOG_DIR=".loop-logs"
 mkdir -p "$LOG_DIR"
 chmod +x scripts/verify.sh
 
-# Auto-detect OpenCode CLI flags
 RUN_FLAGS=()
 HELP_OUT="$(opencode run --help 2>&1 || true)"
 if echo "$HELP_OUT" | grep -q -- "--auto"; then
@@ -22,16 +21,17 @@ if echo "$HELP_OUT" | grep -q -- "--archived"; then
 fi
 
 BEAT_PROMPT='You are running as an autonomous Loop Engineering worker.
-1. Read AGENTS.md, SPEC.md, STATE.md (and GUIDANCE.md if it exists).
+1. Read AGENTS.md, SPEC.md, DESIGN.md, STATE.md (and GUIDANCE.md if it exists).
 2. Complete ONLY the CURRENT_MILESTONE (or fix failures from the previous beat).
 3. Run ./scripts/verify.sh and iterate until it passes.
 4. Update STATE.md with completed work, modified files, verify.sh output summary, and next milestone.
-5. Only set "STATUS: COMPLETE" in STATE.md after ALL milestones M1-M6 are finished and "./scripts/verify.sh --final" passes.'
+5. Write a detailed multi-line Conventional Commit message to .loop-commit-msg explaining context, every key file change, and verification results.
+6. Only set "STATUS: COMPLETE" in STATE.md after ALL milestones through M10 are finished and "./scripts/verify.sh --final" passes.'
 
 run_beat() {
   local model="$1"
   local log_file="$2"
-  local cmd=(opencode run "${RUN_FLAGS[@]}" --model "$model" --file AGENTS.md --file SPEC.md --file STATE.md)
+  local cmd=(opencode run "${RUN_FLAGS[@]}" --model "$model" --file AGENTS.md --file SPEC.md --file DESIGN.md --file STATE.md)
   [ -f "GUIDANCE.md" ] && cmd+=(--file GUIDANCE.md)
   cmd+=("$BEAT_PROMPT")
 
@@ -47,6 +47,20 @@ is_quota_or_limit_error() {
   grep -qiE "(rate[ -]?limit|too many requests|http 429|\b429\b|daily.*limit|free messages|quota|exhausted|usage limit|limit reached|overloaded)" "$log_file"
 }
 
+commit_beat() {
+  local fallback_title="$1"
+  git add -A
+  if git diff --cached --quiet; then
+    return 0
+  fi
+  if [ -s ".loop-commit-msg" ]; then
+    git commit -F .loop-commit-msg
+    rm -f .loop-commit-msg
+  else
+    git commit -m "$fallback_title" -m "Verified loop checkpoint via $ACTIVE_MODEL. See STATE.md for full details."
+  fi
+}
+
 FAIL_STREAK=0
 LAST_MILESTONE=""
 
@@ -55,14 +69,12 @@ for ((i=1; i<=MAX_BEATS; i++)); do
   echo " Beat $i / $MAX_BEATS | Model: $ACTIVE_MODEL | $(date '+%H:%M:%S')"
   echo "=========================================="
 
+  rm -f .loop-commit-msg
   LOG_FILE="$LOG_DIR/beat_$(printf '%02d' "$i").log"
 
   if ! run_beat "$ACTIVE_MODEL" "$LOG_FILE" || is_quota_or_limit_error "$LOG_FILE"; then
     if [ "$ACTIVE_MODEL" = "$PRIMARY_MODEL" ]; then
-      echo ""
-      echo ">>> Primary model ($PRIMARY_MODEL) hit limit or failed."
-      echo ">>> Switching to fallback model ($FALLBACK_MODEL) and retrying Beat $i..."
-      echo ""
+      echo ">>> Primary model ($PRIMARY_MODEL) hit limit or failed. Switching to $FALLBACK_MODEL..."
       ACTIVE_MODEL="$FALLBACK_MODEL"
       LOG_FILE="$LOG_DIR/beat_$(printf '%02d' "$i")_fallback.log"
       run_beat "$ACTIVE_MODEL" "$LOG_FILE" || true
@@ -76,8 +88,8 @@ for ((i=1; i<=MAX_BEATS; i++)); do
   if grep -q "^STATUS: COMPLETE" STATE.md; then
     echo "Agent signaled COMPLETE. Running host-side final verification..."
     if ./scripts/verify.sh --final; then
-      git add -A && git commit -m "chore(loop): beat $i — final verified build (M1-M6)" || true
-      echo "SUCCESS: AdShield APK built and verified in $i beats!"
+      commit_beat "chore(release): complete M9-M10 nullroute rebrand, UI/UX overhaul & GitHub docs"
+      echo "SUCCESS: nullroute APK built and verified in $i beats!"
       echo "APK: app/build/outputs/apk/debug/app-debug.apk"
       exit 0
     else
@@ -88,7 +100,7 @@ for ((i=1; i<=MAX_BEATS; i++)); do
 
   if ./scripts/verify.sh >/dev/null 2>&1; then
     FAIL_STREAK=0
-    git add -A && git commit -m "chore(loop): beat $i checkpoint ($CUR_MILESTONE via $ACTIVE_MODEL)" || true
+    commit_beat "feat($CUR_MILESTONE): verified checkpoint via $ACTIVE_MODEL"
   else
     if [ "$CUR_MILESTONE" = "$LAST_MILESTONE" ]; then
       FAIL_STREAK=$((FAIL_STREAK + 1))
@@ -106,11 +118,11 @@ for ((i=1; i<=MAX_BEATS; i++)); do
         echo -e "\n## Git Diff Stat\n"; git diff --stat
       } > HELP_REQUEST.md
       notify-send "OpenCode Loop Paused" "Stuck 3 beats on $CUR_MILESTONE. Check HELP_REQUEST.md." 2>/dev/null || true
-      echo "PAUSED: Stuck 3 beats on $CUR_MILESTONE. Inspect HELP_REQUEST.md, put fixes in GUIDANCE.md, and re-run."
+      echo "PAUSED: Stuck 3 beats on $CUR_MILESTONE. Check HELP_REQUEST.md."
       exit 2
     fi
   fi
 done
 
-echo "Reached MAX_BEATS ($MAX_BEATS) without passing final verification. Inspect STATE.md and $LOG_DIR/."
+echo "Reached MAX_BEATS ($MAX_BEATS) without passing final verification."
 exit 1
