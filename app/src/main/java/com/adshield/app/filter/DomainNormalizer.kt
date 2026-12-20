@@ -17,6 +17,9 @@ object DomainNormalizer {
 
     fun normalize(raw: String): String? {
         var value = raw.trim().lowercase(Locale.ROOT)
+        // Wildcard entries (`*.ads.example.com`) mean "this domain and every
+        // subdomain", which is exactly how the suffix matcher already works.
+        while (value.startsWith("*.")) value = value.removePrefix("*.")
         value = value.removePrefix(".").removeSuffix(".")
         if (value.isEmpty() || value.length > MAX_DOMAIN_LENGTH) return null
         if (value.any { it == '/' || it == '*' || it == ':' || it == '|' || it == '^' || it == ' ' }) {

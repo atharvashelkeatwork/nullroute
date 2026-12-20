@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import com.adshield.app.MainActivity
 import com.adshield.app.R
 import com.adshield.app.filter.DomainFilterEngine
+import com.adshield.app.filter.FilterListManager
 import com.adshield.app.filter.FilterRuleProvider
 import com.adshield.app.log.QueryLogOutcome
 import com.adshield.app.log.QueryLogRepository
@@ -153,6 +154,12 @@ class AdShieldVpnService : VpnService() {
             try {
                 initialize()
                 establishTun()
+                // First VPN start with only the bundled fallback list: pull the
+                // high-coverage remote lists in the background. The engine keeps
+                // using the bundled rules until the next pipeline rebuild.
+                runCatching {
+                    FilterListManager(applicationContext).ensureInitialSync()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -170,6 +177,7 @@ class AdShieldVpnService : VpnService() {
         if (initialised.get()) return
 
         val filterEngine = DomainFilterEngine(FilterRuleProvider(this).build())
+        statusHolder.onRuleCount(filterEngine.ruleCount)
 
         val watchdog = ConnectivityWatchdog()
         this.watchdog = watchdog

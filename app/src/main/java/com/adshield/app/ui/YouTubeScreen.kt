@@ -25,6 +25,7 @@ fun YouTubeScreen(
     accessibilityEnabled: Boolean,
     autoSkipEnabled: Boolean,
     autoMuteEnabled: Boolean,
+    controller: YouTubeWebController,
     onAutoSkipChanged: (Boolean) -> Unit,
     onAutoMuteChanged: (Boolean) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
@@ -106,6 +107,7 @@ fun YouTubeScreen(
         }
 
         AdFreeYouTubeScreen(
+            controller = controller,
             modifier = Modifier.weight(1f),
         )
     }

@@ -81,6 +81,7 @@ class DnsResponseSynthesizerTest {
 
         assertEquals(DnsFlags.RCODE_NXDOMAIN, parsed.rcode)
         assertEquals(0, DnsWireTestData.readUShort(response, 6)) // ANCOUNT
+        assertEquals(1, DnsWireTestData.readUShort(response, 8)) // negative SOA
         assertEquals(query().question, parsed.question)
     }
 
@@ -92,6 +93,28 @@ class DnsResponseSynthesizerTest {
         assertEquals(DnsFlags.RCODE_NOERROR, parsed.rcode)
         assertEquals(0, DnsWireTestData.readUShort(response, 6))
         assertEquals(DnsType.HTTPS, parsed.question.type)
+    }
+
+    @Test
+    fun `HTTPS and SVCB queries get NODATA with a negative caching SOA`() {
+        for (type in listOf(DnsType.HTTPS, DnsType.SVCB)) {
+            val query = query(type)
+            val response = DnsResponseSynthesizer.synthesize(query)
+            val parsed = DnsMessageParser.parse(response)!!
+
+            assertEquals("rcode for type $type", DnsFlags.RCODE_NOERROR, parsed.rcode)
+            assertEquals(query.question, parsed.question)
+            assertEquals("ANCOUNT for type $type", 0, DnsWireTestData.readUShort(response, 6))
+            assertEquals("NSCOUNT for type $type", 1, DnsWireTestData.readUShort(response, 8))
+
+            val authority = answerOffset()
+            assertEquals(0xC00C, DnsWireTestData.readUShort(response, authority))
+            assertEquals(DnsType.SOA, DnsWireTestData.readUShort(response, authority + 2))
+            assertEquals(
+                DnsResponseSynthesizer.DEFAULT_TTL_SECONDS.toLong(),
+                DnsWireTestData.readUInt(response, authority + 6),
+            )
+        }
     }
 
     @Test

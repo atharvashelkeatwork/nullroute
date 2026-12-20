@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.adshield.app.filter.FilterListManager
+import com.adshield.app.filter.FilterSyncState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,12 +33,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun ListsScreen(
     manager: FilterListManager,
+    syncState: FilterSyncState,
     onListsChanged: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(manager.preferences.enabledIds) }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -53,38 +54,35 @@ fun ListsScreen(
         )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "${enabled.size} enabled",
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${enabled.size} enabled",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    text = "${formatNumber(syncState.ruleCount)} rules active",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Button(
-                enabled = !busy && enabled.isNotEmpty(),
+                enabled = !syncState.syncing && enabled.isNotEmpty(),
                 onClick = {
                     scope.launch {
-                        busy = true
                         val results = manager.update(enabled)
-                        message = if (results.isEmpty()) {
-                            "Enable a list first"
-                        } else {
-                            results.joinToString("\n") { result ->
-                                "${result.source.name}: " + if (result.success) {
-                                    "${result.ruleCount} rules"
-                                } else {
-                                    result.message
-                                }
-                            }
-                        }
-                        busy = false
                         if (results.any { it.success }) onListsChanged()
                     }
                 },
             ) {
-                Text(if (busy) "Updating…" else "Update now")
+                Text(if (syncState.syncing) "Updating…" else "Update now")
             }
         }
 
-        message?.let {
+        if (syncState.syncing) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        syncState.message?.let {
             Text(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
@@ -126,6 +124,7 @@ fun ListsScreen(
                                         enabled - source.id
                                     }
                                     manager.setEnabled(source.id, checked)
+                                    onListsChanged()
                                 },
                             )
                         }
@@ -133,7 +132,7 @@ fun ListsScreen(
                             text = if (updated == 0L) {
                                 "Never updated"
                             } else {
-                                "Updated ${formatDate(updated)} · $ruleCount rules"
+                                "Updated ${formatDate(updated)} · ${formatNumber(ruleCount)} rules"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -147,3 +146,6 @@ fun ListsScreen(
 
 private fun formatDate(timestampMillis: Long): String =
     SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(timestampMillis))
+
+private fun formatNumber(value: Int): String =
+    String.format(Locale.US, "%,d", value)

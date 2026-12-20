@@ -9,12 +9,14 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.adshield.app.apps.InstalledAppsRepository
 import com.adshield.app.filter.FilterListManager
 import com.adshield.app.filter.FilterUpdateScheduler
@@ -31,6 +33,7 @@ import com.adshield.app.vpn.VpnStatus
 import com.adshield.app.vpn.VpnStatusRepository
 import com.adshield.app.youtube.AccessibilityServiceState
 import com.adshield.app.youtube.YouTubePreferences
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -48,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var autoStartOnBoot by mutableStateOf(false)
     private var autoSkipEnabled by mutableStateOf(true)
     private var autoMuteEnabled by mutableStateOf(true)
+    private var chromeSecureDnsTipVisible by mutableStateOf(true)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -61,6 +65,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         preferences = VpnPreferences(this)
         userRules = UserRulesRepository(this)
@@ -74,6 +79,7 @@ class MainActivity : ComponentActivity() {
         autoStartOnBoot = preferences.autoStartOnBoot
         autoSkipEnabled = youtubePreferences.autoSkipEnabled
         autoMuteEnabled = youtubePreferences.autoMuteEnabled
+        chromeSecureDnsTipVisible = !preferences.chromeSecureDnsTipDismissed
         privateDnsActive = isPrivateDnsActive()
         accessibilityEnabled = isAccessibilityEnabled()
 
@@ -81,6 +87,7 @@ class MainActivity : ComponentActivity() {
             AdShieldTheme {
                 val status by VpnStatusRepository.holder.status.collectAsState()
                 val logEntries by QueryLogRepository.store.entries.collectAsState()
+                val syncState by listManager.syncState.collectAsState()
 
                 AdShieldApp(
                     status = status,
@@ -93,6 +100,8 @@ class MainActivity : ComponentActivity() {
                     accessibilityEnabled = accessibilityEnabled,
                     autoSkipEnabled = autoSkipEnabled,
                     autoMuteEnabled = autoMuteEnabled,
+                    syncState = syncState,
+                    chromeSecureDnsTipVisible = chromeSecureDnsTipVisible,
                     appsRepository = appsRepository,
                     listManager = listManager,
                     onToggleProtection = { toggleProtection(status) },
@@ -112,6 +121,10 @@ class MainActivity : ComponentActivity() {
                     onOpenAccessibilitySettings = {
                         AccessibilityServiceState.openSettings(this)
                     },
+                    onDismissChromeSecureDnsTip = {
+                        preferences.chromeSecureDnsTipDismissed = true
+                        chromeSecureDnsTipVisible = false
+                    },
                     onAllowDomain = ::allowDomain,
                     onBlockDomain = ::blockDomain,
                     onClearLog = { QueryLogRepository.store.clear() },
@@ -122,6 +135,9 @@ class MainActivity : ComponentActivity() {
         }
 
         FilterUpdateScheduler.schedule(this)
+        // First launch: the bundled list is only a fallback, so pull the
+        // high-coverage remote lists once in the background.
+        lifecycleScope.launch { listManager.ensureInitialSync() }
         requestNotificationPermission()
     }
 

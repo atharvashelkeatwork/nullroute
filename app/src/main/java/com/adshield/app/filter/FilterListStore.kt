@@ -29,6 +29,9 @@ class FilterListStore(
 
     fun read(id: String): String? = activeFile(id).takeIf(File::isFile)?.readText()
 
+    /** Cheap existence check that never loads the list into memory. */
+    fun contains(id: String): Boolean = activeFile(id).isFile
+
     fun readAll(ids: Collection<String>): List<String> =
         ids.sorted().mapNotNull { read(it) }
 

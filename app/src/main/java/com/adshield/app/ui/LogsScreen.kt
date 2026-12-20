@@ -126,11 +126,31 @@ fun LogsScreen(
         ) {
             if (visible.isEmpty()) {
                 item {
-                    Text(
-                        text = "No matching queries yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = if (entries.isEmpty()) {
+                                "No DNS queries yet"
+                            } else {
+                                "No matching queries"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = if (entries.isEmpty()) {
+                                "Start protection to see the live feed."
+                            } else {
+                                "Try a different search or filter."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             items(visible, key = { it.id }) { entry ->

@@ -7,26 +7,43 @@ package com.adshield.app.filter
  *
  * Matching is suffix-based on label boundaries, so `ad.example.com` also
  * matches `cdn.ad.example.com` but never `notad.example.com`.
+ *
+ * Rule text is streamed directly into the tries: with several hundred
+ * thousand remote rules, keeping the intermediate string lists alive would
+ * double the memory footprint for no benefit.
  */
 class DomainFilterEngine(ruleSet: FilterRuleSet) {
 
     private val safeAllowlist: ImmutableSafeAllowlist = ruleSet.safeAllowlist
 
-    private val blocklist = parseRuleTexts(ruleSet.blocklistRules)
-    private val userBlocklist = parseRuleTexts(ruleSet.userBlocklistRules)
-    private val userAllowlist = parseRuleTexts(ruleSet.userAllowlistRules)
-
-    private val blocklistTrie = DomainSuffixTrie.of(blocklist.blocked)
-    private val blocklistExceptionTrie = DomainSuffixTrie.of(blocklist.exceptions)
-
-    private val userBlocklistTrie = DomainSuffixTrie.of(userBlocklist.blocked)
-    private val userBlocklistExceptionTrie = DomainSuffixTrie.of(userBlocklist.exceptions)
-
-    private val userAllowlistTrie = DomainSuffixTrie.of(userAllowlist.blocked + userAllowlist.exceptions)
+    private val blocklistTrie: DomainSuffixTrie
+    private val blocklistExceptionTrie: DomainSuffixTrie
+    private val userBlocklistTrie: DomainSuffixTrie
+    private val userBlocklistExceptionTrie: DomainSuffixTrie
+    private val userAllowlistTrie: DomainSuffixTrie
 
     /** Number of rules skipped because they were not supported. */
-    val ignoredRuleCount: Int =
-        blocklist.ignored + userBlocklist.ignored + userAllowlist.ignored
+    val ignoredRuleCount: Int
+
+    /** Number of active rules loaded into the tries (block + exception + user). */
+    val ruleCount: Int
+
+    init {
+        val blocklist = build(ruleSet.blocklistRules)
+        blocklistTrie = blocklist.blocked
+        blocklistExceptionTrie = blocklist.exceptions
+
+        val userBlocklist = build(ruleSet.userBlocklistRules)
+        userBlocklistTrie = userBlocklist.blocked
+        userBlocklistExceptionTrie = userBlocklist.exceptions
+
+        // Both allowlist rule shapes mean the same thing for the user list.
+        val userAllowlist = build(ruleSet.userAllowlistRules, exceptionsIntoBlocked = true)
+        userAllowlistTrie = userAllowlist.blocked
+
+        ignoredRuleCount = blocklist.ignored + userBlocklist.ignored + userAllowlist.ignored
+        ruleCount = blocklist.rules + userBlocklist.rules + userAllowlist.rules
+    }
 
     fun evaluate(rawDomain: String): FilterDecision {
         val domain = DomainNormalizer.normalize(rawDomain)
@@ -55,9 +72,42 @@ class DomainFilterEngine(ruleSet: FilterRuleSet) {
 
     fun isBlocked(rawDomain: String): Boolean = evaluate(rawDomain).blocked
 
+    private class TrieBuild(
+        val blocked: DomainSuffixTrie,
+        val exceptions: DomainSuffixTrie,
+        val ignored: Int,
+        val rules: Int,
+    )
+
     private companion object {
-        /** Rule sources are text blobs; each may contain many lines. */
-        fun parseRuleTexts(texts: List<String>): FilterRuleParser.ParsedRules =
-            FilterRuleParser.parse(texts.asSequence().flatMap { it.lineSequence() })
+        fun build(
+            texts: List<String>,
+            exceptionsIntoBlocked: Boolean = false,
+        ): TrieBuild {
+            val blocked = DomainSuffixTrie()
+            val exceptions = DomainSuffixTrie()
+            var ignored = 0
+            var rules = 0
+
+            val addBlocked: (String) -> Unit = { domain ->
+                if (blocked.add(domain)) rules++
+            }
+            val addException: (String) -> Unit = { domain ->
+                if (exceptionsIntoBlocked) {
+                    if (blocked.add(domain)) rules++
+                } else if (exceptions.add(domain)) {
+                    rules++
+                }
+            }
+
+            for (text in texts) {
+                ignored += FilterRuleParser.parseInto(
+                    lines = text.lineSequence(),
+                    onBlocked = addBlocked,
+                    onException = addException,
+                )
+            }
+            return TrieBuild(blocked, exceptions, ignored, rules)
+        }
     }
 }

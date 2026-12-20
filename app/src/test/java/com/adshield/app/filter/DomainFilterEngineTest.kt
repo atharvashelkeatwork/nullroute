@@ -144,4 +144,23 @@ class DomainFilterEngineTest {
         assertEquals(2, engine.ignoredRuleCount)
         assertTrue(engine.isBlocked("valid.example.com"))
     }
+
+    @Test
+    fun `plain domain lists with wildcard prefixes are parsed`() {
+        val engine = engine(
+            blocklist = listOf(
+                """
+                # plain domain list
+                ads.example.com
+                *.tracker.example.net
+                .telemetry.example.org
+                """.trimIndent(),
+            ),
+        )
+
+        assertTrue(engine.isBlocked("ads.example.com"))
+        assertTrue(engine.isBlocked("cdn.tracker.example.net"))
+        assertTrue(engine.isBlocked("telemetry.example.org"))
+        assertEquals(3, engine.ruleCount)
+    }
 }

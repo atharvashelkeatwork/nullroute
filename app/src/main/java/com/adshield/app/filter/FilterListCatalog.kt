@@ -11,28 +11,43 @@ data class FilterListSource(
 /** Built-in remote lists. URLs point at plain hosts/domain rule files. */
 object FilterListCatalog {
 
+    /**
+     * HaGeZi Multi PRO: the broadest quality-curated ads/tracker list.
+     * Enabled by default because the bundled asset list is only a fallback.
+     */
+    val HAGEZI = FilterListSource(
+        id = "hagezi",
+        name = "HaGeZi Multi PRO",
+        description = "High-coverage ads, trackers and telemetry domains",
+        url = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/pro.txt",
+    )
+
+    /** OISD Big: very broad ads/tracker/phishing coverage. Enabled by default. */
+    val OISD = FilterListSource(
+        id = "oisd",
+        name = "OISD Big",
+        description = "Broad ads, trackers and phishing domains",
+        url = "https://big.oisd.nl/domainswild2",
+    )
+
     val STEVEN_BLACK = FilterListSource(
         id = "stevenblack",
-        name = "StevenBlack",
+        name = "StevenBlack Unified",
         description = "Ads, trackers and malware hosts list",
         url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
     )
 
-    val OISD = FilterListSource(
-        id = "oisd",
-        name = "OISD",
-        description = "Broad ads, trackers and phishing domains",
-        url = "https://big.oisd.nl/domainswild",
+    val ADGUARD = FilterListSource(
+        id = "adguard",
+        name = "AdGuard DNS Filter",
+        description = "AdGuard's curated ads and tracker rules",
+        url = "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt",
     )
 
-    val HAGEZI = FilterListSource(
-        id = "hagezi",
-        name = "Hagezi Pro",
-        description = "Comprehensive ads and tracker domains",
-        url = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/pro.txt",
-    )
+    val ALL: List<FilterListSource> = listOf(HAGEZI, OISD, STEVEN_BLACK, ADGUARD)
 
-    val ALL: List<FilterListSource> = listOf(STEVEN_BLACK, OISD, HAGEZI)
+    /** Lists enabled on a fresh install. */
+    val DEFAULT_ENABLED: Set<String> = setOf(HAGEZI.id, OISD.id)
 
     fun byId(id: String): FilterListSource? = ALL.firstOrNull { it.id == id }
 }

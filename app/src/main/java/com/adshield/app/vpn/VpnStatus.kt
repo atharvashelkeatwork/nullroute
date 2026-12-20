@@ -32,6 +32,7 @@ data class VpnStatus(
     val captivePortalActive: Boolean = false,
     val failOpen: Boolean = false,
     val privateDnsActive: Boolean = false,
+    val activeRuleCount: Int = 0,
     val blockedQueries: Long = 0,
     val allowedQueries: Long = 0,
     val failedQueries: Long = 0,
@@ -72,6 +73,10 @@ class VpnStatusHolder {
 
     fun onPrivateDnsState(active: Boolean) {
         _status.update { it.copy(privateDnsActive = active) }
+    }
+
+    fun onRuleCount(count: Int) {
+        _status.update { it.copy(activeRuleCount = count) }
     }
 
     fun recordBlocked() {

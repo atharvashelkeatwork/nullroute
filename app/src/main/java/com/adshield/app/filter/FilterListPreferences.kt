@@ -9,7 +9,10 @@ class FilterListPreferences(context: Context) {
         .getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     var enabledIds: Set<String>
-        get() = prefs.getStringSet(KEY_ENABLED, null)?.toSet() ?: emptySet()
+        // `null` means "never configured": start with the high-coverage
+        // defaults. An explicitly stored empty set still means "none".
+        get() = prefs.getStringSet(KEY_ENABLED, null)?.toSet()
+            ?: FilterListCatalog.DEFAULT_ENABLED
         set(value) = prefs.edit().putStringSet(KEY_ENABLED, value.toSet()).apply()
 
     fun isEnabled(id: String): Boolean = id in enabledIds

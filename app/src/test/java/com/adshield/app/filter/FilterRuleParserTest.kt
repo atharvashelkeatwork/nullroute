@@ -6,7 +6,7 @@ import org.junit.Test
 class FilterRuleParserTest {
 
     @Test
-    fun `parses hosts adguard and plain domain formats`() {
+    fun `parses hosts adguard plain and wildcard formats`() {
         val parsed = FilterRuleParser.parse(
             """
             # hosts comment
@@ -15,11 +15,20 @@ class FilterRuleParserTest {
             ||c.example.com^
             @@||d.example.com^
             e.example.com
+            *.f.example.com
+            .g.example.com
             """.trimIndent(),
         )
 
         assertEquals(
-            listOf("a.example.com", "b.example.com", "c.example.com", "e.example.com"),
+            listOf(
+                "a.example.com",
+                "b.example.com",
+                "c.example.com",
+                "e.example.com",
+                "f.example.com",
+                "g.example.com",
+            ),
             parsed.blocked,
         )
         assertEquals(listOf("d.example.com"), parsed.exceptions)
@@ -64,15 +73,10 @@ class FilterRuleParserTest {
     }
 
     @Test
-    fun `rejects single label and wildcard rules`() {
-        val parsed = FilterRuleParser.parse(
-            """
-            com
-            *.ads.example.com
-            """.trimIndent(),
-        )
+    fun `rejects single label rules`() {
+        val parsed = FilterRuleParser.parse("com")
 
         assertEquals(emptyList<String>(), parsed.blocked)
-        assertEquals(2, parsed.ignored)
+        assertEquals(1, parsed.ignored)
     }
 }

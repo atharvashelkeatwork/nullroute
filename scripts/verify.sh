@@ -41,6 +41,7 @@ echo "=== [2/4] Building Debug APK ==="
 if [ ! -f "./gradlew" ]; then
   echo "FAIL: ./gradlew missing."
   exit 1
+fi
 chmod +x ./gradlew
 ./gradlew assembleDebug --no-daemon
 
@@ -71,3 +72,4 @@ if [ "$FINAL_MODE" = true ]; then
   echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
 else
   echo "PASS: Milestone checks succeeded."
+fi

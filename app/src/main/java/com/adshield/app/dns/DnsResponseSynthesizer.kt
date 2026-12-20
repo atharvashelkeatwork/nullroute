@@ -12,6 +12,11 @@ enum class BlockedResponseMode {
 /**
  * Builds local DNS responses for blocked queries so the client gets an answer
  * instantly instead of waiting for an upstream timeout.
+ *
+ * A/AAAA queries are answered with the unspecified address. Every other type
+ * (HTTPS, SVCB, CNAME, ...) gets NODATA (or NXDOMAIN in [BlockedResponseMode.NXDOMAIN])
+ * plus a negative-caching SOA record with the same short TTL, so browsers never
+ * stall waiting for an answer they will not get.
  */
 object DnsResponseSynthesizer {
 
@@ -27,8 +32,10 @@ object DnsResponseSynthesizer {
     ): ByteArray {
         val question = query.question
         val answerData = when {
-            mode == BlockedResponseMode.ZERO_ADDRESS && question.type == DnsType.A -> ByteArray(4)
-            mode == BlockedResponseMode.ZERO_ADDRESS && question.type == DnsType.AAAA -> ByteArray(16)
+            mode != BlockedResponseMode.ZERO_ADDRESS -> null
+            question.dnsClass != DnsClass.IN -> null
+            question.type == DnsType.A -> ByteArray(4)
+            question.type == DnsType.AAAA -> ByteArray(16)
             else -> null
         }
         val rcode = if (mode == BlockedResponseMode.NXDOMAIN) {
@@ -36,7 +43,13 @@ object DnsResponseSynthesizer {
         } else {
             DnsFlags.RCODE_NOERROR
         }
-        return buildResponse(query, rcode, answerData, ttlSeconds)
+        return buildResponse(
+            query = query,
+            rcode = rcode,
+            answerData = answerData,
+            ttlSeconds = ttlSeconds,
+            includeNegativeSoa = answerData == null,
+        )
     }
 
     /**
@@ -48,18 +61,28 @@ object DnsResponseSynthesizer {
     fun synthesizeError(
         query: DnsQuery,
         rcode: Int = DnsFlags.RCODE_SERVFAIL,
-    ): ByteArray = buildResponse(query, rcode and DnsFlags.RCODE_MASK, answerData = null)
+    ): ByteArray = buildResponse(
+        query = query,
+        rcode = rcode and DnsFlags.RCODE_MASK,
+        answerData = null,
+        includeNegativeSoa = false,
+    )
 
     private fun buildResponse(
         query: DnsQuery,
         rcode: Int,
         answerData: ByteArray?,
         ttlSeconds: Int = DEFAULT_TTL_SECONDS,
+        includeNegativeSoa: Boolean = false,
     ): ByteArray {
         val question = query.question
         val encodedName = encodeName(question.labels)
         val answerSize = if (answerData == null) 0 else 2 + 2 + 2 + 4 + 2 + answerData.size
-        val response = ByteArray(DnsMessageParser.HEADER_SIZE + encodedName.size + 4 + answerSize)
+        val authority = if (includeNegativeSoa) buildNegativeSoa(ttlSeconds) else null
+        val response = ByteArray(
+            DnsMessageParser.HEADER_SIZE + encodedName.size + 4 +
+                answerSize + (authority?.size ?: 0),
+        )
 
         writeUShort(response, 0, query.transactionId)
         writeUShort(
@@ -70,7 +93,7 @@ object DnsResponseSynthesizer {
         )
         writeUShort(response, 4, 1) // QDCOUNT
         writeUShort(response, 6, if (answerData == null) 0 else 1) // ANCOUNT
-        writeUShort(response, 8, 0) // NSCOUNT
+        writeUShort(response, 8, if (authority == null) 0 else 1) // NSCOUNT
         writeUShort(response, 10, 0) // ARCOUNT
 
         encodedName.copyInto(response, DnsMessageParser.HEADER_SIZE)
@@ -92,9 +115,50 @@ object DnsResponseSynthesizer {
             writeUShort(response, position, answerData.size)
             position += 2
             answerData.copyInto(response, position)
+            position += answerData.size
         }
 
+        authority?.copyInto(response, position)
         return response
+    }
+
+    /**
+     * Minimal SOA record for the authority section of negative answers.
+     * Its TTL and MINIMUM field tell resolvers how long NODATA/NXDOMAIN may
+     * be cached, which keeps blocked HTTPS/SVCB lookups from being retried.
+     */
+    private fun buildNegativeSoa(ttlSeconds: Int): ByteArray {
+        val primaryName = encodeName(listOf("ns", "adshield", "invalid"))
+        val responsibleName = encodeName(listOf("hostmaster", "adshield", "invalid"))
+        val rdataSize = primaryName.size + responsibleName.size + 20
+        val record = ByteArray(2 + 2 + 2 + 4 + 2 + rdataSize)
+        var position = 0
+
+        writeUShort(record, position, ANSWER_NAME_POINTER)
+        position += 2
+        writeUShort(record, position, DnsType.SOA)
+        position += 2
+        writeUShort(record, position, DnsClass.IN)
+        position += 2
+        writeUInt(record, position, ttlSeconds.toLong())
+        position += 4
+        writeUShort(record, position, rdataSize)
+        position += 2
+
+        primaryName.copyInto(record, position)
+        position += primaryName.size
+        responsibleName.copyInto(record, position)
+        position += responsibleName.size
+        writeUInt(record, position, 1) // serial
+        position += 4
+        writeUInt(record, position, 3600) // refresh
+        position += 4
+        writeUInt(record, position, 600) // retry
+        position += 4
+        writeUInt(record, position, 86400) // expire
+        position += 4
+        writeUInt(record, position, ttlSeconds.toLong()) // negative TTL
+        return record
     }
 
     /** Encodes labels in uncompressed DNS wire format, including the root terminator. */
