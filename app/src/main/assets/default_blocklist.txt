@@ -1,0 +1,54 @@
+# AdShield bundled blocklist (ads / trackers / telemetry).
+# A domain also blocks all of its subdomains. Both hosts format and AdGuard
+# domain rules are accepted by the parser.
+
+# --- Ad networks / exchanges ---
+doubleclick.net
+googleadservices.com
+googlesyndication.com
+adservice.google.com
+2mdn.net
+adnxs.com
+adsrvr.org
+amazon-adsystem.com
+applovin.com
+casalemedia.com
+criteo.com
+criteo.net
+inmobi.com
+media.net
+moatads.com
+mopub.com
+openx.net
+pubmatic.com
+rubiconproject.com
+scorecardresearch.com
+taboola.com
+outbrain.com
+quantserve.com
+unityads.unity3d.com
+vungle.com
+chartboost.com
+startappservice.com
+
+# --- Trackers / analytics ---
+adjust.com
+appsflyer.com
+branch.io
+mixpanel.com
+segment.io
+amplitude.com
+hotjar.com
+fullstory.com
+crazyegg.com
+optimizely.com
+
+# --- Hosts-format entries ---
+0.0.0.0 ad.doubleverify.com
+0.0.0.0 pixel.advertising.com
+
+# --- AdGuard-format entries ---
+||adcolony.com^
+||tapjoy.com^
+||supersonicads.com^
+||ironsrc.com^

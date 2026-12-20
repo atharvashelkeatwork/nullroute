@@ -1,0 +1,38 @@
+# AdShield bundled safe allowlist.
+#
+# These entries are IMMUTABLE at runtime: neither the user nor a remote
+# blocklist can override them. Keep this list limited to connectivity checks,
+# OS updates and critical banking/UPI/auth endpoints. Format is one domain per
+# line; a domain also covers all of its subdomains.
+
+# --- Captive portal / connectivity checks ---
+connectivitycheck.gstatic.com
+connectivitycheck.android.com
+clients3.google.com
+clients4.google.com
+
+# --- OS updates, Play services and app delivery ---
+android.googleapis.com
+update.googleapis.com
+play.googleapis.com
+dl.google.com
+
+# --- Google account authentication ---
+accounts.google.com
+
+# --- DNS resolvers needed to bootstrap the tunnel ---
+one.one.one.one
+cloudflare-dns.com
+dns.google
+
+# --- Banking / UPI / payments (must never be filtered) ---
+npci.org.in
+onlinesbi.sbi
+sbi.co.in
+icicibank.com
+hdfcbank.com
+axisbank.com
+kotak.com
+paytm.com
+phonepe.com
+razorpay.com
