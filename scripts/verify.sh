@@ -4,7 +4,7 @@ set -euo pipefail
 FINAL_MODE=false
 [[ "${1:-}" == "--final" ]] && FINAL_MODE=true
 
-echo "=== [1/4] Checking Anti-Brick & Privacy Static Invariants ==="
+echo "=== [1/4] Checking Anti-Brick & Compatibility Static Invariants ==="
 if [ -d "app/src/main" ]; then
   # Forbid full-tunnel routing (0.0.0.0/0 or ::/0)
   if grep -rnE 'addRoute\s*\(\s*"0\.0\.0\.0"\s*,\s*0\s*\)|addRoute\s*\(\s*"::"\s*,\s*0\s*\)' app/src/main; then
@@ -20,22 +20,17 @@ if [ -d "app/src/main" ]; then
     fi
   fi
 
-  # If AccessibilityService exists, enforce package scoping to YouTube
-  if grep -rl "AccessibilityService" app/src/main >/dev/null 2>&1; then
-    if ! grep -rn "com.google.android.youtube" app/src/main/res/xml >/dev/null 2>&1; then
-      echo "FAIL: AccessibilityService present without android:packageNames scoped to YouTube in res/xml!"
-      exit 1
-    fi
+  # Enforce zero AccessibilityService & zero YouTube companion modules (M8)
+  if grep -rn "AccessibilityService\|BIND_ACCESSIBILITY_SERVICE" app/src/main >/dev/null 2>&1; then
+    echo "FAIL: AccessibilityService detected! Must be completely removed for UPI/GPay compatibility."
+    exit 1
+  fi
+
+  if [ -d "app/src/main/java/com/adshield/app/youtube" ] || [ -f "app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt" ]; then
+    echo "FAIL: YouTube companion files still exist! Remove all YouTube modules for M8."
+    exit 1
   fi
 fi
-
-# Check M7 MainActivity configChanges when M7 is active
-  if grep -q "M7" STATE.md && grep -q "STATUS: COMPLETE" STATE.md; then
-    if ! grep -q "configChanges" app/src/main/AndroidManifest.xml; then
-      echo "FAIL: MainActivity missing android:configChanges for YouTube fullscreen rotation!"
-      exit 1
-    fi
-  fi
 
 echo "=== [2/4] Building Debug APK ==="
 if [ ! -f "./gradlew" ]; then
@@ -59,11 +54,7 @@ if [ "$FINAL_MODE" = true ]; then
     "AdShieldVpnService" \
     "DomainFilterEngine" \
     "UpstreamDnsClient" \
-    "ConnectivityWatchdog" \
-    "YouTubeAdSkipAccessibilityService" \
-    "YouTubeAdSkipController" \
-    "AdFreeYouTubeScreen" \
-    "YouTubeUrlFilter"; do
+    "ConnectivityWatchdog"; do
     if ! grep -rn "$req" app/src/main >/dev/null 2>&1; then
       echo "FAIL: Missing required component: $req"
       exit 1

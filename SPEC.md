@@ -90,3 +90,28 @@
   - **Dashboard:** Centered hero shield power button with clear ON/OFF/PAUSED visual state, compact 3-stat row (Blocked, Allowed, Active Rules), sleek upstream DNS selector chips, and compact expandable status cards for Private DNS / Chrome Secure DNS / YouTube Auto-Skip.
   - **Logs, Apps & Lists tabs:** Crisp cards, fast search bars, clear empty states, pull/button refresh with spinner + last-updated timestamp, and zero janky scrolling.
 - Add JVM unit tests verifying: (1) plain-domain + wildcard + AdGuard + hosts parsing, (2) blocked DNS synthesis for `HTTPS (65)` and `SVCB (64)` queries, and (3) `MainActivity` manifest `configChanges` intact.
+
+### M8: Strip All YouTube Features & Maximize UPI/Banking Compatibility
+- **Remove Accessibility Auto-Skipper completely:**
+  - Remove `<service android:name=".youtube.YouTubeAdSkipAccessibilityService" ...>` from `AndroidManifest.xml`.
+  - Delete `app/src/main/res/xml/youtube_ad_skip_service_config.xml` and `accessibility_service_description` from `strings.xml`.
+  - Delete the entire `app/src/main/java/com/adshield/app/youtube/` package and `app/src/test/java/com/adshield/app/youtube/` test package.
+- **Remove Built-in YouTube WebView Tab completely:**
+  - Delete `app/src/main/java/com/adshield/app/ui/AdFreeYouTubeScreen.kt` (and any related WebView helpers/tests).
+  - Remove the `YouTube` tab from the bottom navigation bar so the app has 4 clean tabs: **Dashboard, Logs, Apps, Lists**.
+  - Remove the "YouTube Auto-Skip" status card and any YouTube-related preferences/UI state from the Dashboard and ViewModel/Repository.
+- **Default UPI & Banking Auto-Bypass:**
+  - On first launch (or migration if not yet applied), pre-add common Indian UPI & banking packages to the Per-App Bypass list if installed (still fully user-toggleable in the **Apps** tab):
+    - `com.google.android.apps.nbu.paisa.user` (GPay)
+    - `com.phonepe.app` (PhonePe)
+    - `net.one97.paytm` (Paytm)
+    - `in.org.npci.upiapp` (BHIM)
+    - `com.dreamplug.androidapp` (CRED)
+    - `com.hdfcbank.android.now` (HDFC Bank)
+    - `org.npci.token.hdfc` (HDFC Digital Rupee)
+    - `com.csam.icici.bank.imobile` (iMobile Pay)
+    - `com.sbi.lotusintouch` (YONO SBI)
+    - `com.axis.mobile` (Axis Mobile)
+- **Verification:**
+  - Keep all DNS VPN blocking (M1–M5 + M7 500k+ rule engine & Material 3 UI) intact and add/update JVM unit tests covering the default UPI/banking bypass seeding.
+  - Ensure `./scripts/verify.sh --final` passes with zero AccessibilityService or YouTube references remaining.
