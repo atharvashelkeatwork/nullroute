@@ -1,0 +1,41 @@
+[0m
+> build · subq-savant-1.4-free
+I've read AGENTS.md, SPEC.md and STATE.md. Current milestone is **M2: Pure-Kotlin DNS packet parser & synthesizer**. Let me inspect the repo and verify script.
+[0m→ [0mRead scripts/verify.sh 
+[0m✱ [0mGlob "**/*.kt" [90m12 matches[0m
+[0m✱ [0mGlob "GUIDANCE.md" [90m0 matches[0m
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt 
+[0m→ [0mRead app/build.gradle.kts 
+[0m→ [0mRead app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt 
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/FilterRuleSet.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt 
+[0m→ [0mRead settings.gradle.kts 
+> build · subq-savant-1.4-free
+Now I'll implement M2. Starting with the DNS wire-format core.
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/DnsTypes.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/DnsTypes.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/DnsMessageParser.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/DnsMessageParser.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/ParsedIpPacket.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/ParsedIpPacket.kt
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/Checksums.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/Checksums.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/IpPacketParser.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/IpPacketParser.kt
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/DnsTcpFraming.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/DnsTcpFraming.kt
+[0m← [0mWrite app/src/main/java/com/adshield/app/dns/DnsTunPacketParser.kt
+Created file successfully: app/src/main/java/com/adshield/app/dns/DnsTunPacketParser.kt
+> build · subq-savant-1.4-free

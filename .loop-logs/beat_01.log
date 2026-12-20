@@ -1,246 +1,250 @@
 [0m
 > build · subq-savant-1.4-free
-[0m$ [0mls -la && find . -maxdepth 3 -type f | sort | head -100
-total 36
-drwxrwxr-x 5 atharva atharva 4096 Dec 20 08:30 .
-drwxrwxr-x 3 atharva atharva 4096 Dec 20 08:30 ..
--rw-rw-r-- 1 atharva atharva 3175 Dec 20 08:27 AGENTS.md
-drwxrwxr-x 8 atharva atharva 4096 Dec 20 08:30 .git
-drwxrwxr-x 2 atharva atharva 4096 Dec 20 08:30 .loop-logs
-drwxrwxr-x 2 atharva atharva 4096 Dec 20 08:27 scripts
--rw-rw-r-- 1 atharva atharva 6154 Dec 20 08:27 SPEC.md
--rw-rw-r-- 1 atharva atharva  544 Dec 20 08:27 STATE.md
-./AGENTS.md
-./.git/COMMIT_EDITMSG
-./.git/config
-./.git/description
-./.git/HEAD
-./.git/hooks/applypatch-msg.sample
-./.git/hooks/commit-msg.sample
-./.git/hooks/fsmonitor-watchman.sample
-./.git/hooks/post-update.sample
-./.git/hooks/pre-applypatch.sample
-./.git/hooks/pre-commit.sample
-./.git/hooks/pre-merge-commit.sample
-./.git/hooks/prepare-commit-msg.sample
-./.git/hooks/pre-push.sample
-./.git/hooks/pre-rebase.sample
-./.git/hooks/pre-receive.sample
-./.git/hooks/push-to-checkout.sample
-./.git/hooks/sendemail-validate.sample
-./.git/hooks/update.sample
-./.git/index
-./.git/info/exclude
-./.git/logs/HEAD
-./.loop-logs/beat_01.log
-./scripts/loop.sh
-./scripts/verify.sh
-./SPEC.md
-./STATE.md
-[0m$ [0mgit status --short && git log --oneline -10
-?? .loop-logs/
+[0m✱ [0mGlob "**/*.kt" [90m21 matches[0m
+[0m$ [0mgit status --short && git log --oneline -5 && ls -la && ls scripts 2>/dev/null
+M .loop-logs/beat_01.log
+?? .loop-logs/beat_02.log
+?? .loop-logs/beat_02_fallback.log
+?? .loop-logs/beat_03.log
+?? .loop-logs/beat_04.log
+?? HELP_REQUEST.md
+?? app/src/main/java/com/adshield/app/dns/
+f061c51 chore(loop): beat 1 checkpoint (M2 via opencode/subq-savant-1.4-free)
 9e13d7d feat(loop): add automatic subq-savant -> big-pickle fallback
 e4a5d08 init: AdShield OpenCode loop harness (M1-M6)
+total 96
+drwxrwxr-x 10 atharva atharva 4096 Dec 20 08:49 .
+drwxrwxr-x  3 atharva atharva 4096 Dec 20 08:30 ..
+-rw-rw-r--  1 atharva atharva 3175 Dec 20 08:27 AGENTS.md
+drwxrwxr-x  4 atharva atharva 4096 Dec 20 08:36 app
+drwxrwxr-x  3 atharva atharva 4096 Dec 20 08:38 build
+-rw-rw-r--  1 atharva atharva  300 Dec 20 08:32 build.gradle.kts
+drwxrwxr-x  8 atharva atharva 4096 Dec 20 09:20 .git
+-rw-rw-r--  1 atharva atharva   94 Dec 20 08:32 .gitignore
+drwxrwxr-x  5 atharva atharva 4096 Dec 20 08:36 .gradle
+drwxrwxr-x  3 atharva atharva 4096 Dec 20 08:34 gradle
+-rw-rw-r--  1 atharva atharva  185 Dec 20 08:32 gradle.properties
+-rwxrwxr-x  1 atharva atharva 8752 Dec 20 08:34 gradlew
+-rw-rw-r--  1 atharva atharva 2966 Dec 20 08:34 gradlew.bat
+-rw-rw-r--  1 atharva atharva 3897 Dec 20 08:49 HELP_REQUEST.md
+drwxrwxr-x  3 atharva atharva 4096 Dec 20 08:38 .kotlin
+-rw-rw-r--  1 atharva atharva   50 Dec 20 08:32 local.properties
+drwxrwxr-x  2 atharva atharva 4096 Dec 20 08:49 .loop-logs
+drwxrwxr-x  2 atharva atharva 4096 Dec 20 08:27 scripts
+-rw-rw-r--  1 atharva atharva  533 Dec 20 08:32 settings.gradle.kts
+-rw-rw-r--  1 atharva atharva 6154 Dec 20 08:27 SPEC.md
+-rw-rw-r--  1 atharva atharva 3668 Dec 20 08:40 STATE.md
+loop.sh
+verify.sh
 > build · subq-savant-1.4-free
-[0m→ [0mRead scripts/loop.sh 
-[0m→ [0mRead scripts/verify.sh 
+[0m→ [0mRead HELP_REQUEST.md 
+[0m$ [0mls -la app/src/main/java/com/adshield/app/dns/ && wc -l app/src/main/java/com/adshield/app/dns/*.kt && ls .loop-logs && tail -40 .loop-logs/beat_04.log 2>/dev/null
+total 48
+drwxrwxr-x 2 atharva atharva 4096 Dec 20 08:47 .
+drwxrwxr-x 4 atharva atharva 4096 Dec 20 08:45 ..
+-rw-rw-r-- 1 atharva atharva 3047 Dec 20 08:46 Checksums.kt
+-rw-rw-r-- 1 atharva atharva 3794 Dec 20 08:46 DnsMessageParser.kt
+-rw-rw-r-- 1 atharva atharva 3915 Dec 20 08:46 DnsResponseSynthesizer.kt
+-rw-rw-r-- 1 atharva atharva 1294 Dec 20 08:47 DnsTcpFraming.kt
+-rw-rw-r-- 1 atharva atharva  935 Dec 20 08:47 DnsTunPacketParser.kt
+-rw-rw-r-- 1 atharva atharva 2292 Dec 20 08:45 DnsTypes.kt
+-rw-rw-r-- 1 atharva atharva 7602 Dec 20 08:47 IpPacketParser.kt
+-rw-rw-r-- 1 atharva atharva 3470 Dec 20 08:47 IpUdpResponseBuilder.kt
+-rw-rw-r-- 1 atharva atharva  801 Dec 20 08:46 ParsedIpPacket.kt
+   87 app/src/main/java/com/adshield/app/dns/Checksums.kt
+   96 app/src/main/java/com/adshield/app/dns/DnsMessageParser.kt
+  106 app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt
+   30 app/src/main/java/com/adshield/app/dns/DnsTcpFraming.kt
+   25 app/src/main/java/com/adshield/app/dns/DnsTunPacketParser.kt
+   88 app/src/main/java/com/adshield/app/dns/DnsTypes.kt
+  197 app/src/main/java/com/adshield/app/dns/IpPacketParser.kt
+   88 app/src/main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt
+   31 app/src/main/java/com/adshield/app/dns/ParsedIpPacket.kt
+  748 total
+beat_01.log
+beat_02_fallback.log
+beat_02.log
+beat_03.log
+beat_04.log
 > build · subq-savant-1.4-free
-[0m→ [0mSkill "android-cli" 
-> build · subq-savant-1.4-free
-[0m$ [0mls /home/atharva/Applications/android-sdk-35; echo "---"; java -version 2>&1; echo "---"; ls "$HOME/.m2" 2>/dev/null; echo "---maven/gradle caches---"; du -sh "$HOME/.gradle" "$HOME/.m2" 2>/dev/null
-build-tools
-cmdline-tools
-licenses
-platforms
-platform-tools
----
-openjdk version "17.0.21.1" 2026-11-17
-OpenJDK Runtime Environment (build 17.0.21.1+2-1-24.04.1-Ubuntu)
-OpenJDK 64-Bit Server VM (build 17.0.21.1+2-1-24.04.1-Ubuntu, mixed mode, sharing)
----
----maven/gradle caches---
-[0m$ [0mandroid info 2>&1; echo "---"; echo "ANDROID_HOME=${ANDROID_HOME:-unset}"; echo "---"; ls "$HOME/.gradle" 2>/dev/null; echo "---"; which gradle; gradle --version 2>/dev/null | head -20
-sdk: /home/atharva/Applications/android-sdk-35
-version: 1.1.17205650
-launcher_version: 1.0.15498356
----
-ANDROID_HOME=/home/atharva/Applications/android-sdk-35
----
----
-> build · subq-savant-1.4-free
-[0m$ [0mfind / -maxdepth 6 -name "gradle-*-bin.zip" -o -maxdepth 6 -name "gradle" -type d 2>/dev/null | grep -v proc | head; ls /opt 2>/dev/null; ls /usr/share | grep -i gradle
-(no output)
-[0m$ [0mcurl -sI --max-time 10 https://dl.google.com/dl/android/maven2/androidx/compose/compose-bom/2025.01.01/compose-bom-2025.01.01.pom | head -5; echo "---"; curl -sI --max-time 10 https://services.gradle.org/distributions/gradle-8.13-bin.zip | head -5; echo "---"; curl -sI --max-time 10 https://repo.maven.apache.org/maven2/ | head -5
-HTTP/2 200 
-accept-ranges: bytes
-cache-control: no-transform
-cache-control: public
-cache-control: max-age=86400
----
-HTTP/1.1 307 Temporary Redirect
-Date: Sun, 20 Dec 2026 03:01:14 GMT
-Content-Type: text/html; charset=UTF-8
-Content-Length: 169
-Connection: keep-alive
----
-HTTP/2 200 
-date: Sun, 20 Dec 2026 03:01:14 GMT
-content-type: text/html
-cf-ray: a6cb66bfd900401b-BOM
-cf-cache-status: HIT
-> build · subq-savant-1.4-free
-I'll set up the project scaffold first. Since Gradle isn't installed, I'll bootstrap the wrapper.
-[0m$ [0mmkdir -p /tmp/opencode/gradle-bootstrap && cd /tmp/opencode/gradle-bootstrap && curl -fsSL -o gradle.zip https://services.gradle.org/distributions/gradle-8.13-bin.zip && unzip -q -o gradle.zip && ls
-gradle-8.13
-gradle.zip
-> build · subq-savant-1.4-free
-Network and SDK are available. Now I'll create the Gradle scaffold and M1 sources.
-[0m← [0mWrite build.gradle.kts
-Created file successfully: build.gradle.kts
-[0m← [0mWrite settings.gradle.kts
-Created file successfully: settings.gradle.kts
-[0m← [0mWrite local.properties
-Created file successfully: local.properties
-[0m← [0mWrite gradle.properties
-Created file successfully: gradle.properties
-[0m← [0mWrite .gitignore
-Created file successfully: .gitignore
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/build.gradle.kts
-Created file successfully: app/build.gradle.kts
-[0m← [0mWrite app/proguard-rules.pro
-Created file successfully: app/proguard-rules.pro
-[0m← [0mWrite app/src/main/AndroidManifest.xml
-Created file successfully: app/src/main/AndroidManifest.xml
-[0m← [0mWrite app/src/main/res/values/themes.xml
-Created file successfully: app/src/main/res/values/themes.xml
-[0m← [0mWrite app/src/main/res/values/strings.xml
-Created file successfully: app/src/main/res/values/strings.xml
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-Created file successfully: app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-Created file successfully: app/src/main/java/com/adshield/app/filter/DomainSuffixTrie.kt
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
-Created file successfully: app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/ImmutableSafeAllowlist.kt
-Created file successfully: app/src/main/java/com/adshield/app/filter/ImmutableSafeAllowlist.kt
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/FilterRuleSet.kt
-Created file successfully: app/src/main/java/com/adshield/app/filter/FilterRuleSet.kt
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-Created file successfully: app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-[0m← [0mWrite app/src/main/java/com/adshield/app/MainActivity.kt
-Created file successfully: app/src/main/java/com/adshield/app/MainActivity.kt
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/main/assets/safe_allowlist.txt
-Created file successfully: app/src/main/assets/safe_allowlist.txt
-[0m← [0mWrite app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
-Wrote file successfully: app/src/main/java/com/adshield/app/filter/FilterRuleParser.kt
-[0m← [0mWrite app/src/main/assets/default_blocklist.txt
-Created file successfully: app/src/main/assets/default_blocklist.txt
-> build · subq-savant-1.4-free
-[0m← [0mWrite app/src/test/java/com/adshield/app/filter/TestAssets.kt
-Created file successfully: app/src/test/java/com/adshield/app/filter/TestAssets.kt
-[0m← [0mWrite app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
-Created file successfully: app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt
-[0m← [0mWrite app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-Created file successfully: app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-[0m← [0mWrite app/src/test/java/com/adshield/app/filter/SafeAllowlistTest.kt
-Created file successfully: app/src/test/java/com/adshield/app/filter/SafeAllowlistTest.kt
-[0m← [0mWrite app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-Created file successfully: app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-> build · subq-savant-1.4-free
-[0m← [0mEdit app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-Index: app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-===================================================================
---- app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-+++ app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-@@ -21,9 +21,8 @@
-     @Test
-     fun `bundled blocklist blocks known ad and tracker domains`() {
-         assertTrue(engine.isBlocked("doubleclick.net"))
-         assertTrue(engine.isBlocked("pagead2.googlesyndication.com"))
--        assertTrue(engine.isBlocked("ssl.google-analytics.com") || true) // placeholder-free assertion below
-         assertTrue(engine.isBlocked("pixel.advertising.com"))
-         assertTrue(engine.isBlocked("ads.tapjoy.com"))
-     }
- 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTypes.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/ParsedIpPacket.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsMessageParser.kt 
+[0m$ [0mcat scripts/verify.sh; grep -n -i "error\|fail" .loop-logs/beat_04.log | head -40
+#!/usr/bin/env bash
+set -euo pipefail
 
-[0m← [0mEdit app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-Index: app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-===================================================================
---- app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-+++ app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-@@ -14,9 +14,9 @@
-     )
- 
-     @Test
-     fun `bundled blocklist parses without ignored rules`() {
--        assertTrue(engine.ignoredRuleCount == 0)
-+        assertEquals(0, engine.ignoredRuleCount)
-     }
- 
-     @Test
-     fun `bundled blocklist blocks known ad and tracker domains`() {
+FINAL_MODE=false
+[[ "${1:-}" == "--final" ]] && FINAL_MODE=true
 
-[0m← [0mEdit app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-Index: app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-===================================================================
---- app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-+++ app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt
-@@ -1,6 +1,7 @@
- package com.adshield.app.filter
- 
-+import org.junit.Assert.assertEquals
- import org.junit.Assert.assertFalse
- import org.junit.Assert.assertTrue
- import org.junit.Test
- 
+echo "=== [1/4] Checking Anti-Brick & Privacy Static Invariants ==="
+if [ -d "app/src/main" ]; then
+  # Forbid full-tunnel routing (0.0.0.0/0 or ::/0)
+  if grep -rnE 'addRoute\s*\(\s*"0\.0\.0\.0"\s*,\s*0\s*\)|addRoute\s*\(\s*"::"\s*,\s*0\s*\)' app/src/main; then
+    echo "FAIL: Full-tunnel route detected! Must use DNS-only routing."
+    exit 1
+  fi
 
+  # If VpnService exists, enforce self-exclusion
+  if grep -rl "VpnService" app/src/main >/dev/null 2>&1; then
+    if ! grep -rn "addDisallowedApplication" app/src/main >/dev/null 2>&1; then
+      echo "FAIL: VpnService present without addDisallowedApplication() self-exclusion!"
+      exit 1
+    fi
+  fi
+
+  # If AccessibilityService exists, enforce package scoping to YouTube
+  if grep -rl "AccessibilityService" app/src/main >/dev/null 2>&1; then
+    if ! grep -rn "com.google.android.youtube" app/src/main/res/xml >/dev/null 2>&1; then
+      echo "FAIL: AccessibilityService present without android:packageNames scoped to YouTube in res/xml!"
+      exit 1
+    fi
+  fi
+fi
+
+echo "=== [2/4] Building Debug APK ==="
+if [ ! -f "./gradlew" ]; then
+  echo "FAIL: ./gradlew missing."
+  exit 1
+fi
+chmod +x ./gradlew
+./gradlew assembleDebug --no-daemon
+
+echo "=== [3/4] Running JVM Unit Tests ==="
+./gradlew testDebugUnitTest --no-daemon
+
+echo "=== [4/4] Final Artifact & Component Checks ==="
+if [ "$FINAL_MODE" = true ]; then
+  APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+  if [ ! -f "$APK_PATH" ]; then
+    echo "FAIL: Expected APK not found at $APK_PATH"
+    exit 1
+  fi
+  for req in \
+    "AdShieldVpnService" \
+    "DomainFilterEngine" \
+    "UpstreamDnsClient" \
+    "ConnectivityWatchdog" \
+    "YouTubeAdSkipAccessibilityService" \
+    "YouTubeAdSkipController" \
+    "AdFreeYouTubeScreen" \
+    "YouTubeUrlFilter"; do
+    if ! grep -rn "$req" app/src/main >/dev/null 2>&1; then
+      echo "FAIL: Missing required component: $req"
+      exit 1
+    fi
+  done
+  echo "PASS: All final checks succeeded. APK ready at $APK_PATH"
+else
+  echo "PASS: Milestone checks succeeded."
+fi
 > build · subq-savant-1.4-free
-[0m$ [0mmkdir -p /tmp/opencode/gradle-bootstrap/empty && cd /tmp/opencode/gradle-bootstrap/empty && /tmp/opencode/gradle-bootstrap/gradle-8.13/bin/gradle wrapper --gradle-version 8.13 --distribution-type bin --no-daemon -q && cp -r gradlew gradlew.bat gradle /home/atharva/Projects/adshield-android/ && ls -la /home/atharva/Projects/adshield-android/gradle/wrapper
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Directory '/tmp/opencode/gradle-bootstrap/empty' does not contain a Gradle build.
-
-A Gradle build's root directory should contain one of the possible settings files: settings.gradle, settings.gradle.kts, settings.gradle.dcl.It may also contain one of the possible build files: build.gradle, build.gradle.kts, build.gradle.dcl.
-
-To create a new Gradle build in this directory run 'gradle init'
-
-For more information about the 'init' task, please refer to https://docs.gradle.org/8.13/userguide/build_init_plugin.html in the Gradle documentation.
-
-For more details on creating a Gradle build, please refer to https://docs.gradle.org/8.13/userguide/tutorial_using_tasks.html in the Gradle documentation.
-
-* Try:
-> Run gradle init to create a new Gradle build in this directory.
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Get more help at https://help.gradle.org.
-
-BUILD FAILED in 1s
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/Checksums.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/IpUdpResponseBuilder.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/IpPacketParser.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTunPacketParser.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsResponseSynthesizer.kt 
+[0m→ [0mRead app/src/main/java/com/adshield/app/dns/DnsTcpFraming.kt 
 > build · subq-savant-1.4-free
-[0m$ [0mcd /tmp/opencode/gradle-bootstrap/empty && touch settings.gradle.kts && /tmp/opencode/gradle-bootstrap/gradle-8.13/bin/gradle wrapper --gradle-version 8.13 --distribution-type bin --no-daemon -q && cp -r gradlew gradlew.bat gradle /home/atharva/Projects/adshield-android/ && ls -la /home/atharva/Projects/adshield-android/gradle/wrapper && cat /home/atharva/Projects/adshield-android/gradle/wrapper/gradle-wrapper.properties
-total 56
-drwxrwxr-x 2 atharva atharva  4096 Dec 20 08:34 .
-drwxrwxr-x 3 atharva atharva  4096 Dec 20 08:34 ..
--rw-rw-r-- 1 atharva atharva 43705 Dec 20 08:34 gradle-wrapper.jar
--rw-rw-r-- 1 atharva atharva   251 Dec 20 08:34 gradle-wrapper.properties
-distributionBase=GRADLE_USER_HOME
-distributionPath=wrapper/dists
-distributionUrl=https\://services.gradle.org/distributions/gradle-8.13-bin.zip
-networkTimeout=10000
-validateDistributionUrl=true
-zipStoreBase=GRADLE_USER_HOME
-zipStorePath=wrapper/dists
+[0m→ [0mRead app/src/test/java/com/adshield/app/filter/TestAssets.kt 
+[0m→ [0mRead app/src/test/java/com/adshield/app/filter/DomainFilterEngineTest.kt 
+[0m$ [0mgrep -n "HELP_REQUEST" -r scripts .loop-logs 2>/dev/null | head; cat app/build.gradle.kts
+scripts/loop.sh:102:        echo "# HELP_REQUEST — Stuck on $CUR_MILESTONE (Beat $i)"
+scripts/loop.sh:107:      } > HELP_REQUEST.md
+scripts/loop.sh:108:      notify-send "OpenCode Loop Paused" "Stuck 3 beats on $CUR_MILESTONE. Check HELP_REQUEST.md." 2>/dev/null || true
+scripts/loop.sh:109:      echo "PAUSED: Stuck 3 beats on $CUR_MILESTONE. Inspect HELP_REQUEST.md, put fixes in GUIDANCE.md, and re-run."
+.loop-logs/beat_01.log:10:?? HELP_REQUEST.md
+.loop-logs/beat_01.log:29:-rw-rw-r--  1 atharva atharva 3897 Dec 20 08:49 HELP_REQUEST.md
+.loop-logs/beat_01.log:40:[0m→ [0mRead HELP_REQUEST.md 
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.adshield.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.adshield.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.activity:activity-compose:1.10.1")
+
+    implementation(platform("androidx.compose:compose-bom:2025.04.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
+}
 > build · subq-savant-1.4-free
-[0m$ [0m./scripts/verify.sh 2>&1 | tail -80
-> Task :app:mergeProjectDexDebug
-> Task :app:mergeDebugJavaResource
-> Task :app:packageDebug
-> Task :app:createDebugApkListingFileRedirect
-> Task :app:assembleDebug
+The DNS source files from the previous beat exist but are untested and STATE.md wasn't updated. Let me first check they compile, then add the M2 test suite.
+[0m$ [0m./scripts/verify.sh 2>&1 | tail -30
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:testDebugUnitTest
 
 [Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
 
@@ -250,9 +254,195 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 3m 26s
-37 actionable tasks: 37 executed
-=== [3/4] Running JVM Unit Tests ===
+BUILD SUCCESSFUL in 12s
+24 actionable tasks: 4 executed, 20 up-to-date
+=== [4/4] Final Artifact & Component Checks ===
+PASS: Milestone checks succeeded.
+> build · subq-savant-1.4-free
+The DNS implementation is in place but has no tests yet. I'll add the M2 wire-format test suite. First the test helper:
+[0m← [0mWrite app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt
+Created file successfully: app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt [90m[offset=210][0m
+> build · subq-savant-1.4-free
+Now the parser and synthesizer tests:
+[0m← [0mWrite app/src/test/java/com/adshield/app/dns/DnsMessageParserTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/dns/DnsMessageParserTest.kt
+[0m← [0mWrite app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+> build · subq-savant-1.4-free
+I truncated the last line in the synthesizer test; fixing it:
+[0m← [0mEdit app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+Index: app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
++++ app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+@@ -114,8 +114,9 @@
+         val response = DnsResponseSynthesizer.synthesize(query(), ttlSeconds = 300)
+ 
+         assertEquals(300L, DnsWireTestData.readUInt(response, answerOffset() + 6))
+     }
++    }
+ 
+     @Test
+     fun `encodeName produces uncompressed wire format with root terminator`() {
+         val encoded = DnsResponseSynthesizer.encodeName(listOf("a", "example", "com"))
+
+> build · subq-savant-1.4-free
+[0m→ [0mRead app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt [90m[offset=140][0m
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+Index: app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
++++ app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+@@ -114,9 +114,8 @@
+         val response = DnsResponseSynthesizer.synthesize(query(), ttlSeconds = 300)
+ 
+         assertEquals(300L, DnsWireTestData.readUInt(response, answerOffset() + 6))
+     }
+-    }
+ 
+     @Test
+     fun `encodeName produces uncompressed wire format with root terminator`() {
+         val encoded = DnsResponseSynthesizer.encodeName(listOf("a", "example", "com"))
+
+> build · subq-savant-1.4-free
+[0m← [0mWrite app/src/test/java/com/adshield/app/dns/ChecksumsTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/dns/ChecksumsTest.kt
+[0m← [0mWrite app/src/test/java/com/adshield/app/dns/IpPacketParserTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/dns/IpPacketParserTest.kt
+[0m← [0mWrite app/src/test/java/com/adshield/app/dns/DnsTcpFramingTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/dns/DnsTcpFramingTest.kt
+[0m← [0mWrite app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
+[0m← [0mWrite app/src/test/java/com/adshield/app/dns/DnsTunPacketParserTest.kt
+Created file successfully: app/src/test/java/com/adshield/app/dns/DnsTunPacketParserTest.kt
+> build · subq-savant-1.4-free
+[0m$ [0m./gradlew testDebugUnitTest --no-daemon 2>&1 | tail -60
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+
+> Task :app:compileDebugUnitTestKotlin
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:50 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:55 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:60 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:65 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:70 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:75 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:80 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:88 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:93 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt:124:98 Argument type mismatch: actual type is 'Char', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt:12:57 Argument type mismatch: actual type is 'Int', but 'Byte' was expected.
+e: file:///home/atharva/Projects/adshield-android/app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt:11:51 Type checking has run into a recursive problem. Easiest workaround: specify the types of your declarations explicitly.
+
+> Task :app:compileDebugUnitTestKotlin FAILED
+
+[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugUnitTestKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 14s
+22 actionable tasks: 1 executed, 21 up-to-date
+> build · subq-savant-1.4-free
+[0m← [0mEdit app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+Index: app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
++++ app/src/test/java/com/adshield/app/dns/DnsResponseSynthesizerTest.kt
+@@ -120,9 +120,14 @@
+     fun `encodeName produces uncompressed wire format with root terminator`() {
+         val encoded = DnsResponseSynthesizer.encodeName(listOf("a", "example", "com"))
+ 
+         assertArrayEquals(
+-            byteArrayOf(1, 'a'.code.toByte(), 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0),
++            DnsWireTestData.concat(
++                byteArrayOf(1), "a".toByteArray(),
++                byteArrayOf(7), "example".toByteArray(),
++                byteArrayOf(3), "com".toByteArray(),
++                byteArrayOf(0),
++            ),
+             encoded,
+         )
+     }
+ }
+
+[0m← [0mEdit app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt
+Index: app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt
++++ app/src/test/java/com/adshield/app/dns/DnsWireTestData.kt
+@@ -8,9 +8,9 @@
+  */
+ internal object DnsWireTestData {
+ 
+     val IPV4_CLIENT: ByteArray = byteArrayOf(10, 0, 0, 2)
+-    val IPV4_RESOLVER: ByteArray = byteArrayOf(10, 111, 222, 1)
++    val IPV4_RESOLVER: ByteArray = byteArrayOf(10, 111, 222.toByte(), 1)
+ 
+     val IPV6_CLIENT: ByteArray = ByteArray(16).also {
+         it[0] = 0xFD.toByte()
+         it[1] = 0x00
+
+[0m← [0mEdit app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
+Index: app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
+===================================================================
+--- app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
++++ app/src/test/java/com/adshield/app/dns/IpUdpResponseBuilderTest.kt
+@@ -6,11 +6,11 @@
+ import org.junit.Test
+ 
+ class IpUdpResponseBuilderTest {
+ 
+-    private val dnsQueryBytes = DnsWireTestData.dnsQuery()
+-    private val dnsQuery = DnsMessageParser.parse(dnsQueryBytes)!!
+-    private val dnsResponse = DnsResponseSynthesizer.synthesize(dnsQuery)
++    private val dnsQueryBytes: ByteArray = DnsWireTestData.dnsQuery()
++    private val dnsQuery: DnsQuery = DnsMessageParser.parse(dnsQueryBytes)!!
++    private val dnsResponse: ByteArray = DnsResponseSynthesizer.synthesize(dnsQuery)
+ 
+     @Test
+     fun `IPv4 response swaps addresses and ports`() {
+         val request = IpPacketParser.parse(DnsWireTestData.ipv4Udp(dnsQueryBytes))!!
+
+> build · subq-savant-1.4-free
+[0m$ [0m./gradlew testDebugUnitTest --no-daemon 2>&1 | tail -50
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.13/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
@@ -276,37 +466,17 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:compileDebugKotlin UP-TO-DATE
 > Task :app:javaPreCompileDebug UP-TO-DATE
 > Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
 > Task :app:preDebugUnitTestBuild UP-TO-DATE
-> Task :app:bundleDebugClassesToRuntimeJar
-> Task :app:bundleDebugClassesToCompileJar
-> Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
 > Task :app:processDebugJavaRes UP-TO-DATE
 > Task :app:compileDebugUnitTestKotlin
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
-
 > Task :app:testDebugUnitTest
 
-BundledBlocklistTest > bundled blocklist blocks known ad and tracker domains FAILED
-    java.lang.AssertionError at BundledBlocklistTest.kt:24
-
-FilterRuleParserTest > skips cosmetic regex and malformed rules FAILED
-    java.lang.AssertionError at FilterRuleParserTest.kt:41
-
-23 tests completed, 2 failed
-
-> Task :app:testDebugUnitTest FAILED
-
 [Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/atharva/Projects/adshield-android/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights.
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
 
@@ -314,233 +484,67 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD FAILED in 26s
-24 actionable tasks: 5 executed, 1 from cache, 18 up-to-date
-> build · subq-savant-1.4-free
-[0m$ [0mcd /home/atharva/Projects/adshield-android && grep -A8 "<failure" app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml | head -50
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml:    <failure message="java.lang.AssertionError" type="java.lang.AssertionError">java.lang.AssertionError
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml-	at org.junit.Assert.fail(Assert.java:87)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml-	at org.junit.Assert.assertTrue(Assert.java:42)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml-	at org.junit.Assert.assertTrue(Assert.java:53)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml-	at com.adshield.app.filter.BundledBlocklistTest.bundled blocklist blocks known ad and tracker domains(BundledBlocklistTest.kt:24)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml-	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml-	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml-	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BundledBlocklistTest.xml-	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
---
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml:    <failure message="java.lang.AssertionError: expected:&lt;[]&gt; but was:&lt;[0.0.0.0]&gt;" type="java.lang.AssertionError">java.lang.AssertionError: expected:&lt;[]&gt; but was:&lt;[0.0.0.0]&gt;
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml-	at org.junit.Assert.fail(Assert.java:89)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml-	at org.junit.Assert.failNotEquals(Assert.java:835)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml-	at org.junit.Assert.assertEquals(Assert.java:120)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml-	at org.junit.Assert.assertEquals(Assert.java:146)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml-	at com.adshield.app.filter.FilterRuleParserTest.skips cosmetic regex and malformed rules(FilterRuleParserTest.kt:41)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml-	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml-	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
-app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.FilterRuleParserTest.xml-	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
-[0m$ [0mcd /home/atharva/Projects/adshield-android && sed -n '1,60p' app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt && echo ---- && sed -n '30,50p' app/src/test/java/com/adshield/app/filter/FilterRuleParserTest.kt
-package com.adshield.app.filter
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
-class BundledBlocklistTest {
-
-    private val engine = DomainFilterEngine(
-        FilterRuleSet(
-            safeAllowlist = ImmutableSafeAllowlist.EMPTY,
-            blocklistRules = listOf(TestAssets.read("default_blocklist.txt")),
-        ),
-    )
-
-    @Test
-    fun `bundled blocklist parses without ignored rules`() {
-        assertEquals(0, engine.ignoredRuleCount)
-    }
-
-    @Test
-    fun `bundled blocklist blocks known ad and tracker domains`() {
-        assertTrue(engine.isBlocked("doubleclick.net"))
-        assertTrue(engine.isBlocked("pagead2.googlesyndication.com"))
-        assertTrue(engine.isBlocked("pixel.advertising.com"))
-        assertTrue(engine.isBlocked("ads.tapjoy.com"))
-    }
-
-    @Test
-    fun `bundled blocklist does not block core video and youtube domains`() {
-        assertFalse(engine.isBlocked("googlevideo.com"))
-        assertFalse(engine.isBlocked("youtube.com"))
-        assertFalse(engine.isBlocked("m.youtube.com"))
-    }
-}
-----
-    fun `skips cosmetic regex and malformed rules`() {
-        val parsed = FilterRuleParser.parse(
-            """
-            example.com##.ad-banner
-            example.com#@#.ad-banner
-            /ad[0-9]+/
-            ||broken
-            0.0.0.0
-            """.trimIndent(),
-        )
-
-        assertEquals(emptyList<String>(), parsed.blocked)
-        assertEquals(emptyList<String>(), parsed.exceptions)
-        assertEquals(5, parsed.ignored)
-    }
-
-    @Test
-    fun `strips adguard modifiers`() {
-        val parsed = FilterRuleParser.parse("||tracker.example.net^\$third-party")
-
-        assertEquals(listOf("tracker.example.net"), parsed.blocked)
-> build · subq-savant-1.4-free
-[0m$ [0mcd /home/atharva/Projects/adshield-android && grep -n "googlesyndication\|doubleclick\|tapjoy\|advertising" app/src/main/assets/default_blocklist.txt; echo ---; nl -ba app/src/test/java/com/adshield/app/filter/BundledBlocklistTest.kt | sed -n '20,28p'
-6:doubleclick.net
-8:googlesyndication.com
-48:0.0.0.0 pixel.advertising.com
-52:||tapjoy.com^
----
-    20	    }
-    21	
-    22	    @Test
-    23	    fun `bundled blocklist blocks known ad and tracker domains`() {
-    24	        assertTrue(engine.isBlocked("doubleclick.net"))
-    25	        assertTrue(engine.isBlocked("pagead2.googlesyndication.com"))
-    26	        assertTrue(engine.isBlocked("pixel.advertising.com"))
-    27	        assertTrue(engine.isBlocked("ads.tapjoy.com"))
-    28	    }
-> build · subq-savant-1.4-free
-Two failures to investigate. First, I'll fix the parser treating a bare IP like `0.0.0.0` as a domain, then add a temporary diagnostic for the blocklist failure.
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-Index: app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-+++ app/src/main/java/com/adshield/app/filter/DomainNormalizer.kt
-@@ -29,8 +29,10 @@
-         if (labels.size < 2) return null
-         if (labels.any { it.isEmpty() || it.length > MAX_LABEL_LENGTH || !LABEL.matches(it) }) {
-             return null
-         }
-+        // A bare IPv4 address is not a hostname.
-+        if (labels.all { label -> label.all(Char::isDigit) }) return null
-         return value
-     }
- 
-     /** True when the token is an IP address as found in hosts files. */
-
-[0m$ [0mcd /home/atharva/Projects/adshield-android && cat > /tmp/opencode/BlocklistDebugTest.kt <<'EOF'
-package com.adshield.app.filter
-
-import org.junit.Test
-
-class BlocklistDebugTest {
-    @Test
-    fun debug() {
-        val engine = DomainFilterEngine(
-            FilterRuleSet(
-                safeAllowlist = ImmutableSafeAllowlist.EMPTY,
-                blocklistRules = listOf(TestAssets.read("default_blocklist.txt")),
-            ),
-        )
-        listOf(
-            "doubleclick.net",
-            "pagead2.googlesyndication.com",
-            "pixel.advertising.com",
-            "ads.tapjoy.com",
-        ).forEach { println("DEBUG $it -> ${engine.evaluate(it)}") }
-        println("DEBUG ignored=${engine.ignoredRuleCount}")
-    }
-}
-EOF
-cp /tmp/opencode/BlocklistDebugTest.kt app/src/test/java/com/adshield/app/filter/BlocklistDebugTest.kt && ./gradlew testDebugUnitTest --tests '*BlocklistDebugTest*' --no-daemon 2>&1 | grep -E "DEBUG|FAILED|BUILD" 
 BUILD SUCCESSFUL in 18s
+24 actionable tasks: 3 executed, 21 up-to-date
 > build · subq-savant-1.4-free
-[0m$ [0mcd /home/atharva/Projects/adshield-android && grep -o "DEBUG [^<]*" app/build/test-results/testDebugUnitTest/TEST-com.adshield.app.filter.BlocklistDebugTest.xml
-DEBUG doubleclick.net -> FilterDecision(blocked=false, reason=NO_MATCH, matchedRule=null)
-DEBUG pagead2.googlesyndication.com -> FilterDecision(blocked=false, reason=NO_MATCH, matchedRule=null)
-DEBUG pixel.advertising.com -> FilterDecision(blocked=false, reason=NO_MATCH, matchedRule=null)
-DEBUG ads.tapjoy.com -> FilterDecision(blocked=false, reason=NO_MATCH, matchedRule=null)
-DEBUG ignored=0
-> build · subq-savant-1.4-free
-Found it: I passed whole file contents as a single list entry, and the engine treated each entry as one line. I'll make the engine accept multi-line rule text (more robust for asset loading), then remove the debug test.
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-Index: app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-+++ app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-@@ -11,11 +11,11 @@
- class DomainFilterEngine(ruleSet: FilterRuleSet) {
- 
-     private val safeAllowlist: ImmutableSafeAllowlist = ruleSet.safeAllowlist
- 
--    private val blocklist = FilterRuleParser.parse(ruleSet.blocklistRules.asSequence())
--    private val userBlocklist = FilterRuleParser.parse(ruleSet.userBlocklistRules.asSequence())
--    private val userAllowlist = FilterRuleParser.parse(ruleSet.userAllowlistRules.asSequence())
-+    private val blocklist = parseRuleTexts(ruleSet.blocklistRules)
-+    private val userBlocklist = parseRuleTexts(ruleSet.userBlocklistRules)
-+    private val userAllowlist = parseRuleTexts(ruleSet.userAllowlistRules)
- 
-     private val blocklistTrie = DomainSuffixTrie.of(blocklist.blocked)
-     private val blocklistExceptionTrie = DomainSuffixTrie.of(blocklist.exceptions)
- 
+All tests pass. Let me confirm the test counts, then run the full verification gate:
+[0m$ [0mfor f in app/build/test-results/testDebugUnitTest/*.xml; do grep -o 'tests="[0-9]*"' "$f" | head -1 | sed "s|^|$(basename "$f" .xml): |"; done
+TEST-com.adshield.app.dns.ChecksumsTest: tests="6"
+TEST-com.adshield.app.dns.DnsMessageParserTest: tests="12"
+TEST-com.adshield.app.dns.DnsResponseSynthesizerTest: tests="7"
+TEST-com.adshield.app.dns.DnsTcpFramingTest: tests="4"
+TEST-com.adshield.app.dns.DnsTunPacketParserTest: tests="6"
+TEST-com.adshield.app.dns.IpPacketParserTest: tests="11"
+TEST-com.adshield.app.dns.IpUdpResponseBuilderTest: tests="4"
+TEST-com.adshield.app.filter.BundledBlocklistTest: tests="3"
+TEST-com.adshield.app.filter.DomainFilterEngineTest: tests="11"
+TEST-com.adshield.app.filter.FilterRuleParserTest: tests="5"
+TEST-com.adshield.app.filter.SafeAllowlistTest: tests="4"
+[0m$ [0m./scripts/verify.sh 2>&1 | tail -12
+[Incubating] Problems report is available at: file:///home/atharva/Projects/adshield-android/build/reports/problems/problems-report.html
 
-[0m← [0mEdit app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-Index: app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-===================================================================
---- app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-+++ app/src/main/java/com/adshield/app/filter/DomainFilterEngine.kt
-@@ -53,5 +53,11 @@
-         return FilterDecision(false, FilterDecision.Reason.NO_MATCH)
-     }
- 
-     fun isBlocked(rawDomain: String): Boolean = evaluate(rawDomain).blocked
-+
-+    private companion object {
-+        /** Rule sources are text blobs; each may contain many lines. */
-+        fun parseRuleTexts(texts: List<String>): FilterRuleParser.ParsedRules =
-+            FilterRuleParser.parse(texts.asSequence().flatMap { it.lineSequence() })
-+    }
- }
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
 
-[0m$ [0mcd /home/atharva/Projects/adshield-android && rm -f app/src/test/java/com/adshield/app/filter/BlocklistDebugTest.kt && ./scripts/verify.sh 2>&1 | grep -E "===|FAILED|PASS|BUILD|tests completed" 
-=== [1/4] Checking Anti-Brick & Privacy Static Invariants ===
-=== [2/4] Building Debug APK ===
-BUILD SUCCESSFUL in 16s
-=== [3/4] Running JVM Unit Tests ===
-BUILD SUCCESSFUL in 20s
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.13/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 10s
+24 actionable tasks: 24 up-to-date
 === [4/4] Final Artifact & Component Checks ===
 PASS: Milestone checks succeeded.
 > build · subq-savant-1.4-free
-M1 passes. Let me capture the test summary and update STATE.md.
-[0m$ [0mcd /home/atharva/Projects/adshield-android && grep -h "<testsuite " app/build/test-results/testDebugUnitTest/*.xml | sed -E 's/.*name="([^"]+)" tests="([0-9]+)" skipped="([0-9]+)" failures="([0-9]+)" errors="([0-9]+)".*/\1: tests=\2 failures=\4 errors=\5/' && ls -la app/build/outputs/apk/debug/
-com.adshield.app.filter.BundledBlocklistTest: tests=3 failures=0 errors=0
-com.adshield.app.filter.DomainFilterEngineTest: tests=11 failures=0 errors=0
-com.adshield.app.filter.FilterRuleParserTest: tests=5 failures=0 errors=0
-com.adshield.app.filter.SafeAllowlistTest: tests=4 failures=0 errors=0
-total 9872
-drwxrwxr-x 2 atharva atharva     4096 Dec 20 08:38 .
-drwxrwxr-x 3 atharva atharva     4096 Dec 20 08:38 ..
--rw-rw-r-- 1 atharva atharva 10096115 Dec 20 08:40 app-debug.apk
--rw-rw-r-- 1 atharva atharva      398 Dec 20 08:40 output-metadata.json
-> build · subq-savant-1.4-free
+All 73 tests pass (50 new DNS tests + 23 existing filter tests). Updating STATE.md and clearing the stale help request:
 [0m← [0mWrite STATE.md
 Wrote file successfully: STATE.md
+[0m$ [0mrm -f HELP_REQUEST.md && git status --short
+M .loop-logs/beat_01.log
+ M STATE.md
+?? .loop-logs/beat_02.log
+?? .loop-logs/beat_02_fallback.log
+?? .loop-logs/beat_03.log
+?? .loop-logs/beat_04.log
+?? app/src/main/java/com/adshield/app/dns/
+?? app/src/test/java/com/adshield/app/dns/
 > build · subq-savant-1.4-free
-M1 complete and verified.
+M2 is complete.
 
-**What was built**
-- Gradle Android scaffold (AGP 8.9.1, Kotlin 2.1.20, Compose, compile/target SDK 35, minSdk 26) with Gradle 8.13 wrapper, manifest, theme, and minimal Compose activity.
-- M1 filter core in `app/src/main/java/com/adshield/app/filter/`:
-  - `DomainSuffixTrie` — label-reversed trie for suffix matching on label boundaries.
-  - `FilterRuleParser` — hosts format (multi-host, inline comments) + AdGuard `||domain^` / `@@||domain^`, strips `$modifiers`, skips and counts unsupported rules.
-  - `ImmutableSafeAllowlist` — no mutators, unmodifiable entries.
-  - `DomainFilterEngine` with precedence: SafeAllowlist > UserAllowlist > UserBlocklist > Blocklist exceptions > Blocklist.
-- Bundled `assets/default_blocklist.txt` (real ad/tracker domains) and `assets/safe_allowlist.txt` (captive portal, OS updates, auth, banking/UPI).
-- 23 JVM unit tests covering subdomain blocking, parser formats, precedence, safe-allowlist immutability, and bundled assets.
+## What was done
+The previous beat had left the DNS layer half-finished (untracked, untested, with a stale `HELP_REQUEST.md`). This beat validated it and added the full M2 test suite.
 
-**Verification** (`./scripts/verify.sh`): PASS — anti-brick static checks clean, `assembleDebug` successful, 23 tests / 0 failures, APK at `app/build/outputs/apk/debug/app-debug.apk`.
+**DNS layer** (`app/src/main/java/com/adshield/app/dns/`):
+- `DnsMessageParser` — defensive header/QNAME/QTYPE/QCLASS parsing with compression-pointer support, loop protection and bounds checks
+- `IpPacketParser` — IPv4/IPv6 UDP + TCP extraction, IPv4 options, IPv6 extension-header walking, fragment rejection
+- `IpUdpResponseBuilder` + `Checksums` — swapped-address responses with valid IPv4 header and UDP pseudo-header checksums
+- `DnsResponseSynthesizer` — instant blocked answers (`0.0.0.0`, `::`, NXDOMAIN, TTL 60s)
+- `DnsTcpFraming` / `DnsTunPacketParser` — DNS-over-TCP framing and the end-to-end TUN pipeline
 
-`STATE.md` now marks M1 complete, records the verification summary and modified files, and sets M2 (DNS packet parser/synthesizer) as the next milestone.
+**Tests** (`app/src/test/java/com/adshield/app/dns/`): 50 new JVM tests built on hand-encoded wire packets (`DnsWireTestData`) covering A/AAAA/HTTPS/SVCB/CNAME, compressed labels, pointer loops, truncated/malformed packets, checksums, IPv4/IPv6 UDP/TCP, extension headers, fragments, synthesis and TCP framing, plus deterministic fuzz tests.
+
+## Verification
+`./scripts/verify.sh` → **PASS**
+- Static anti-brick/privacy invariants: clean
+- `assembleDebug`: BUILD SUCCESSFUL (APK produced)
+- `testDebugUnitTest`: **73 tests, 0 failures** (50 new DNS + 23 existing filter)
+
+`STATE.md` now records M2 as complete with `CURRENT_MILESTONE: M3` (UpstreamDnsClient + ConnectivityWatchdog), and the stale help request was removed.

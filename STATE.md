@@ -1,53 +1,68 @@
 # STATE.md
 
 STATUS: IN_PROGRESS
-CURRENT_MILESTONE: M2
-COMPLETED_MILESTONES: [M1]
-LAST_VERIFICATION: PASS (./scripts/verify.sh, 23 JVM tests, 0 failures, debug APK built)
+CURRENT_MILESTONE: M3
+COMPLETED_MILESTONES: [M1, M2]
+LAST_VERIFICATION: PASS (./scripts/verify.sh, 73 JVM tests, 0 failures, debug APK built)
 
-## Completed This Beat (M1)
-- Bootstrapped the Gradle Android project: `settings.gradle.kts`, root `build.gradle.kts`
-  (AGP 8.9.1, Kotlin 2.1.20, Compose compiler plugin), `gradle.properties`,
-  Gradle 8.13 wrapper, `app/build.gradle.kts` (compileSdk/targetSdk 35, minSdk 26,
-  Compose BOM 2025.04.01), manifest, theme, and a minimal Compose `MainActivity`.
-- Implemented the M1 filter core in `app/src/main/java/com/adshield/app/filter/`:
-  - `DomainNormalizer` (lowercase, trailing-dot strip, IDN to ASCII, label validation,
-    rejects bare IPs and single-label rules).
-  - `DomainSuffixTrie` (label-reversed trie for fast subdomain/suffix matching).
-  - `FilterRuleParser` (hosts format incl. multi-host lines and inline comments,
-    AdGuard `||domain^` / `@@||domain^` with `$modifier` stripping, dedupe,
-    skips cosmetic/regex/wildcard/malformed rules and counts them).
-  - `ImmutableSafeAllowlist` (no mutators, unmodifiable entries; built only from lines).
-  - `FilterRuleSet` + `DomainFilterEngine` with precedence
-    SafeAllowlist > UserAllowlist > UserBlocklist > Blocklist exceptions > Blocklist.
-- Bundled `assets/default_blocklist.txt` (real ad/tracker domains, mixed hosts and
-  AdGuard syntax) and `assets/safe_allowlist.txt` (captive portal, OS updates,
-  auth, DNS bootstrap, banking/UPI endpoints).
-- Added 23 JVM unit tests: subdomain boundary matching, hosts/AdGuard parsing,
-  allowlist precedence, safe-allowlist immutability (UnsupportedOperationException
-  on mutation), bundled asset sanity, normalization and malformed-input safety.
+## Completed This Beat (M2)
+- Finished and validated the pure-Kotlin DNS packet layer in
+  `app/src/main/java/com/adshield/app/dns/`:
+  - `DnsTypes` / `ParsedIpPacket`: DNS type, class and flag constants, question/query models,
+    IP version and transport enums.
+  - `DnsMessageParser`: defensive header + QNAME/QTYPE/QCLASS parsing with bounds checks,
+    compression-pointer support, loop protection, label/name length limits and `null` on
+    malformed or truncated input.
+  - `IpPacketParser`: IPv4/IPv6 UDP and TCP extraction from TUN buffers, IPv4 options,
+    IPv6 extension-header walking (hop-by-hop, routing, fragment, AH, destination options),
+    first-fragment-only policy and strict length validation.
+  - `IpUdpResponseBuilder`: swapped-address/port UDP responses with a valid IPv4 header
+    checksum and IPv4/IPv6 UDP pseudo-header checksums.
+  - `Checksums`: RFC 1071 one's-complement checksum plus IPv4/IPv6 UDP pseudo-headers.
+  - `DnsResponseSynthesizer`: instant blocked replies (`0.0.0.0` for A, `::` for AAAA,
+    NXDOMAIN mode, empty NOERROR for other types, TTL 60s, 0xC00C answer name pointer).
+  - `DnsTcpFraming`: RFC 1035 length-prefixed DNS-over-TCP framing/extraction.
+  - `DnsTunPacketParser`: end-to-end TUN buffer -> IP -> UDP/TCP -> DNS query pipeline,
+    rejecting DNS responses.
+- Added 50 JVM wire-format tests in `app/src/test/java/com/adshield/app/dns/` using a
+  hand-encoded packet builder (`DnsWireTestData`): A/AAAA/HTTPS/SVCB/CNAME parsing,
+  compressed labels, pointer loops/out-of-range pointers, reserved label types, truncated
+  headers/questions, offset parsing, checksum round-trips, IPv4/IPv6 UDP + TCP extraction,
+  IPv6 extension headers, fragment rejection, IPv4 options, response synthesis and
+  TCP framing, plus deterministic random-input fuzz tests that must never throw.
+- Removed the stale `HELP_REQUEST.md` from the previously stuck beat.
 
 ## Modified Files
-- `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `.gitignore`
-- `gradle/wrapper/gradle-wrapper.properties`, `gradle/wrapper/gradle-wrapper.jar`, `gradlew`, `gradlew.bat`
-- `app/build.gradle.kts`, `app/proguard-rules.pro`
-- `app/src/main/AndroidManifest.xml`, `app/src/main/res/values/{strings,themes}.xml`
-- `app/src/main/java/com/adshield/app/MainActivity.kt`
-- `app/src/main/java/com/adshield/app/filter/{DomainNormalizer,DomainSuffixTrie,FilterRuleParser,ImmutableSafeAllowlist,FilterRuleSet,DomainFilterEngine}.kt`
-- `app/src/main/assets/{default_blocklist,safe_allowlist}.txt`
-- `app/src/test/java/com/adshield/app/filter/{TestAssets,DomainFilterEngineTest,FilterRuleParserTest,SafeAllowlistTest,BundledBlocklistTest}.kt`
+- M1: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `.gitignore`,
+  Gradle wrapper files, `app/build.gradle.kts`, `app/proguard-rules.pro`,
+  `app/src/main/AndroidManifest.xml`, `app/src/main/res/values/{strings,themes}.xml`,
+  `app/src/main/java/com/adshield/app/MainActivity.kt`,
+  `app/src/main/java/com/adshield/app/filter/*.kt`,
+  `app/src/main/assets/{default_blocklist,safe_allowlist}.txt`,
+  `app/src/test/java/com/adshield/app/filter/*.kt`
+- M2: `app/src/main/java/com/adshield/app/dns/{DnsTypes,ParsedIpPacket,DnsMessageParser,
+  IpPacketParser,IpUdpResponseBuilder,Checksums,DnsResponseSynthesizer,DnsTcpFraming,
+  DnsTunPacketParser}.kt`,
+  `app/src/test/java/com/adshield/app/dns/{DnsWireTestData,DnsMessageParserTest,
+  DnsResponseSynthesizerTest,ChecksumsTest,IpPacketParserTest,IpUdpResponseBuilderTest,
+  DnsTcpFramingTest,DnsTunPacketParserTest}.kt`
 
 ## Verification Summary
 `./scripts/verify.sh` → PASS:
 - Static anti-brick/privacy invariants: no full-tunnel routes, no forbidden patterns.
 - `assembleDebug`: BUILD SUCCESSFUL, `app/build/outputs/apk/debug/app-debug.apk` produced.
-- `testDebugUnitTest`: 23 tests, 0 failures, 0 errors.
-  (DomainFilterEngineTest 11, FilterRuleParserTest 5, SafeAllowlistTest 4, BundledBlocklistTest 3)
+- `testDebugUnitTest`: 73 tests, 0 failures, 0 errors.
+  - New DNS suite (50): ChecksumsTest 6, DnsMessageParserTest 12, DnsResponseSynthesizerTest 7,
+    DnsTcpFramingTest 4, DnsTunPacketParserTest 6, IpPacketParserTest 11, IpUdpResponseBuilderTest 4.
+  - Existing filter suite (23): DomainFilterEngineTest 11, FilterRuleParserTest 5,
+    SafeAllowlistTest 4, BundledBlocklistTest 3.
 
 ## Next Action
-M2: implement the pure-Kotlin DNS packet parser/synthesizer (IPv4/IPv6 UDP and TCP
-fallback, QNAME/QTYPE/TXID/flags extraction, blocked response synthesis with valid
-IPv4 header and UDP/IPv6 pseudo-header checksums) plus wire-format unit tests.
+M3: `UpstreamDnsClient` (RFC 8484 DoH via OkHttp with Cloudflare/Quad9/Google presets,
+secondary-DoH + socket-protected UDP fallback after a <=2500ms timeout, TTL-clamped
+30s–300s LRU cache) and `ConnectivityWatchdog` (consecutive-failure tracking excluding
+blocked domains, fail-open after 5 failures, captive-portal listener that pauses filtering).
+Add OkHttp (and MockWebServer for tests) to `app/build.gradle.kts`, then gate with `./scripts/verify.sh`.
 
 ## Lessons Learned
 - Rule sources are multi-line text blobs: the engine must split each source by lines
@@ -56,3 +71,10 @@ IPv4 header and UDP/IPv6 pseudo-header checksums) plus wire-format unit tests.
 - Keep `YouTubeAdSkipAccessibilityService` strictly scoped to `com.google.android.youtube` in XML config.
 - Single-label domains must be rejected as rules (`io` would block a whole TLD); bare IPs
   must be rejected as domains.
+- DNS wire tests should encode packets from the RFC layouts by hand (not via production code)
+  and verify checksums by recomputing over the finished packet: a correct checksum yields 0.
+- Kotlin `byteArrayOf(...)` needs `.toByte()` for literals above 127 (e.g. IPv4 octet 222).
+- DNS-over-TCP payloads start with a 2-byte length prefix; incomplete or zero-length frames
+  must be dropped, never parsed as a message.
+- Compression pointers must be loop-protected with a visited-offset set; malformed pointers
+  return null instead of throwing.
