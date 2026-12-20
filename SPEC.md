@@ -118,7 +118,7 @@
 
 ### M9: Full `nullroute` Rebrand, Concept 2 Logo & OpenCode × Google UX Overhaul
 - **Branding & Identity:**
-  - Set `rootProject.name = "nullroute"` in `settings.gradle.kts` and `applicationId = "com.nullroute.app"` in `app/build.gradle.kts`.
+  - Set `rootProject.name = "nullroute"` in `settings.gradle.kts` and `applicationId = "io.github.atharvashelkeatwork.nullroute"` in `app/build.gradle.kts`.
   - Update all user-visible strings, launcher label, notification channel, and Quick Settings tile to `nullroute`.
   - Implement Concept 2 (`n·` Broken Route Monogram) per `DESIGN.md`: `ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `mipmap-anydpi-v26/ic_launcher.xml`, `mipmap-anydpi-v26/ic_launcher_round.xml`, and `ic_nullroute.xml`.
   - Wire `@mipmap/ic_launcher`, `@mipmap/ic_launcher_round`, and `@drawable/ic_nullroute` in `AndroidManifest.xml`.

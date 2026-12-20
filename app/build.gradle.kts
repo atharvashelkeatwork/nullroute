@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.nullroute.app"
+        applicationId = "io.github.atharvashelkeatwork.nullroute"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
