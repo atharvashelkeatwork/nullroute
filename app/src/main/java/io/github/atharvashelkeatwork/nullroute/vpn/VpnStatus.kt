@@ -1,0 +1,102 @@
+package io.github.atharvashelkeatwork.nullroute.vpn
+
+import io.github.atharvashelkeatwork.nullroute.upstream.WatchdogState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/** Why protection is not currently filtering traffic. */
+enum class PauseReason {
+    /** The user pressed Pause. */
+    USER,
+
+    /** A captive portal is active; queries are forwarded unfiltered. */
+    CAPTIVE_PORTAL,
+
+    /** Every upstream failed five times in a row; the TUN was torn down. */
+    UPSTREAM_FAILURE,
+}
+
+/**
+ * Observable protection status and live query counters.
+ *
+ * Blocked and allowed counters only include queries that actually reached a
+ * decision; failed upstream queries are counted separately so the dashboard
+ * can show a degraded state without inflating "allowed".
+ */
+data class VpnStatus(
+    val running: Boolean = false,
+    val paused: Boolean = false,
+    val pauseReason: PauseReason? = null,
+    val captivePortalActive: Boolean = false,
+    val failOpen: Boolean = false,
+    val privateDnsActive: Boolean = false,
+    val activeRuleCount: Int = 0,
+    val blockedQueries: Long = 0,
+    val allowedQueries: Long = 0,
+    val failedQueries: Long = 0,
+) {
+    val totalQueries: Long get() = blockedQueries + allowedQueries + failedQueries
+}
+
+/** Thread-safe holder shared by the VPN service, tile and UI. */
+class VpnStatusHolder {
+
+    private val _status = MutableStateFlow(VpnStatus())
+    val status: StateFlow<VpnStatus> = _status.asStateFlow()
+
+    fun onStarted() {
+        _status.update { it.copy(running = true, paused = false, pauseReason = null) }
+    }
+
+    fun onStopped() {
+        _status.update { it.copy(running = false, paused = false, pauseReason = null) }
+    }
+
+    fun onPaused(reason: PauseReason) {
+        _status.update { it.copy(paused = true, pauseReason = reason) }
+    }
+
+    fun onResumed() {
+        _status.update { it.copy(paused = false, pauseReason = null) }
+    }
+
+    fun onWatchdogState(state: WatchdogState) {
+        _status.update {
+            it.copy(
+                captivePortalActive = state.captivePortalActive,
+                failOpen = state.failOpen,
+            )
+        }
+    }
+
+    fun onPrivateDnsState(active: Boolean) {
+        _status.update { it.copy(privateDnsActive = active) }
+    }
+
+    fun onRuleCount(count: Int) {
+        _status.update { it.copy(activeRuleCount = count) }
+    }
+
+    fun recordBlocked() {
+        _status.update { it.copy(blockedQueries = it.blockedQueries + 1) }
+    }
+
+    fun recordAllowed() {
+        _status.update { it.copy(allowedQueries = it.allowedQueries + 1) }
+    }
+
+    fun recordFailed() {
+        _status.update { it.copy(failedQueries = it.failedQueries + 1) }
+    }
+
+    fun resetCounters() {
+        _status.update { it.copy(blockedQueries = 0, allowedQueries = 0, failedQueries = 0) }
+    }
+}
+
+/** Process-wide status, read by the dashboard, tile and notification. */
+object VpnStatusRepository {
+    val holder: VpnStatusHolder = VpnStatusHolder()
+}

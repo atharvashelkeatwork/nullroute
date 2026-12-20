@@ -1,4 +1,4 @@
-# AdShield bundled blocklist (ads / trackers / telemetry).
+# NullRoute bundled blocklist (ads / trackers / telemetry).
 # A domain also blocks all of its subdomains. Both hosts format and AdGuard
 # domain rules are accepted by the parser.
 

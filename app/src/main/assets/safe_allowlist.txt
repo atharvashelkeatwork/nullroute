@@ -1,4 +1,4 @@
-# AdShield bundled safe allowlist.
+# NullRoute bundled safe allowlist.
 #
 # These entries are IMMUTABLE at runtime: neither the user nor a remote
 # blocklist can override them. Keep this list limited to connectivity checks,

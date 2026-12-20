@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.adshield.app"
+    namespace = "io.github.atharvashelkeatwork.nullroute"
     compileSdk = 35
 
     defaultConfig {
@@ -50,6 +50,10 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+}
+
+base {
+    archivesName.set("nullroute")
 }
 
 dependencies {

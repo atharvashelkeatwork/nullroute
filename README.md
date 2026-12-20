@@ -3,9 +3,10 @@
 `0.0.0.0 · non-root system-wide android dns sinkhole`
 
 nullroute is a lean, non-root DNS sinkhole for Android. It runs a local `VpnService`
-that captures **only DNS traffic**, filters it through a high-coverage domain engine,
-and returns instant sinkhole answers for ad, tracker and telemetry domains. Everything
-else — banking, UPI payments, video, browsing — never enters the tunnel.
+(`NullRouteVpnService`) that captures **only DNS traffic**, filters it through a
+high-coverage domain engine, and returns instant sinkhole answers for ad, tracker and
+telemetry domains. Everything else — banking, UPI payments, video, browsing — never
+enters the tunnel.
 
 No root. No AccessibilityService. No HTTPS interception. Just DNS.
 
@@ -118,7 +119,7 @@ export ANDROID_HOME="$HOME/Applications/android-sdk-35"
 ./gradlew assembleDebug
 
 # Install on a connected device
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/nullroute-debug.apk
 
 # JVM unit tests (headless, no emulator)
 ./gradlew testDebugUnitTest
@@ -131,8 +132,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The repository layout is a single Gradle module: `app/` contains the Kotlin source
-(`com.adshield.app` package), Compose UI, bundled assets and JVM tests under
-`app/src/test/`.
+(`io.github.atharvashelkeatwork.nullroute` package), Compose UI, bundled assets and JVM
+tests under `app/src/test/`. Debug builds produce
+`app/build/outputs/apk/debug/nullroute-debug.apk`.
 
 ## License
 
