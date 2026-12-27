@@ -107,7 +107,9 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
   in `~/Projects/nullroute-private/` (outside the repo), NEVER in `/tmp`,
   organized one folder per release under `release/nullroute vX.Y.Z/`:
   v1.0.1 assets in `release/nullroute v1.0.1/` (`nullroute-v1.0.1.apk`
-  + `.idsig`, `.sha256`), keystore `nullroute-release.jks` at the private
+  + `.idsig`, `.sha256`; aligned pre-sign intermediates are deleted after
+  signing so each release folder holds exactly one APK), keystore
+  `nullroute-release.jks` at the private
   root, signing procedure in that dir's `RELEASES.md`. A rescan verified
   no artifacts remain in `/tmp`, Downloads, Desktop, or the repo.
   Future releases: bump version, verify, tag, sign with outputs directly
