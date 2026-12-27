@@ -102,6 +102,14 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
   `protect(socket)`, <=2500ms upstream timeout / 5-failure fail-open, captive
   portal guard, zero AccessibilityService, zero POST_NOTIFICATIONS.
 
+## Release Artifacts Convention
+- Tag `v1.0.1` (commit `01edf7d`) is pushed. Signed release artifacts live
+  in `~/Projects/nullroute-private/` (outside the repo), NEVER in `/tmp`:
+  `nullroute-v1.0.1.apk` (+ `.idsig`, `.sha256`), signing keystore
+  `nullroute-release.jks`, and signing procedure in that dir's `RELEASES.md`.
+  Future releases: bump version, verify, tag, sign with outputs directly
+  into `~/Projects/nullroute-private/`, then attach to the GitHub Release.
+
 ## Next Action
 None — all milestones M1-M12 are complete, the reported boot and activation
 bugs are fixed, performance work is benchmarked, and the final gate passes.
