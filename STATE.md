@@ -104,11 +104,15 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 
 ## Release Artifacts Convention
 - Tag `v1.0.1` (commit `01edf7d`) is pushed. Signed release artifacts live
-  in `~/Projects/nullroute-private/` (outside the repo), NEVER in `/tmp`:
-  `nullroute-v1.0.1.apk` (+ `.idsig`, `.sha256`), signing keystore
-  `nullroute-release.jks`, and signing procedure in that dir's `RELEASES.md`.
+  in `~/Projects/nullroute-private/` (outside the repo), NEVER in `/tmp`,
+  organized one folder per release under `release/nullroute vX.Y.Z/`:
+  v1.0.1 assets in `release/nullroute v1.0.1/` (`nullroute-v1.0.1.apk`
+  + `.idsig`, `.sha256`), keystore `nullroute-release.jks` at the private
+  root, signing procedure in that dir's `RELEASES.md`. A rescan verified
+  no artifacts remain in `/tmp`, Downloads, Desktop, or the repo.
   Future releases: bump version, verify, tag, sign with outputs directly
-  into `~/Projects/nullroute-private/`, then attach to the GitHub Release.
+  into `~/Projects/nullroute-private/release/nullroute vX.Y.Z/`, then
+  attach to the GitHub Release.
 
 ## Next Action
 None — all milestones M1-M12 are complete, the reported boot and activation
