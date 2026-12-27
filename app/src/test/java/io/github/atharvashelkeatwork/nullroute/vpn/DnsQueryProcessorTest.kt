@@ -40,6 +40,8 @@ class DnsQueryProcessorTest {
         userAllowed: List<String> = emptyList(),
         bypass: () -> Boolean = { false },
         mode: BlockedResponseMode = BlockedResponseMode.ZERO_ADDRESS,
+        localConfig: LocalSplitDnsConfig = LocalSplitDnsConfig.DISABLED,
+        localResolve: suspend (String) -> String? = { null },
     ): DnsQueryProcessor = DnsQueryProcessor(
         filterEngine = VpnTestData.filterEngine(
             blocked = blocked,
@@ -49,7 +51,20 @@ class DnsQueryProcessorTest {
         ),
         blockedResponseMode = mode,
         bypassFiltering = bypass,
+        localSplitDns = { localConfig },
+        localResolver = localResolve,
     )
+
+    private fun localConfig(target: String = "hp-homeserver.local") = LocalSplitDnsConfig(
+        enabled = true,
+        localDomainSuffix = "home.arpa",
+        localTargetHost = target,
+    )
+
+    private fun parseQuery(name: String, type: Int = DnsType.A): Pair<DnsQuery, ByteArray> {
+        val bytes = DnsWireTestData.dnsQuery(name = name, type = type)
+        return DnsMessageParser.parse(bytes)!! to bytes
+    }
 
     private fun parseResponse(message: ByteArray): DnsQuery = DnsMessageParser.parse(message)!!
 
@@ -233,6 +248,129 @@ class DnsQueryProcessorTest {
 
         assertArrayEquals(bytes, seen)
     }
+
+    // --- local split DNS -----------------------------------------------------
+
+    @Test
+    fun `local A query resolves via LAN target and never touches upstream`() = runBlocking {
+        val upstream = RecordingResolver { error("must not reach public upstream") }
+        var seenTarget: String? = null
+        val (localQuery, bytes) = parseQuery("nas.home.arpa")
+        val outcome = processor(
+            blocked = listOf("home.arpa"), // blocklist must lose to split-DNS
+            localConfig = localConfig(),
+            localResolve = { host -> seenTarget = host; "10.250.81.211" },
+        ).process(localQuery, bytes, upstream::resolve)
+
+        outcome as QueryOutcome.Local
+        assertTrue(outcome.success)
+        assertEquals("local:10.250.81.211", outcome.detail)
+        assertEquals("hp-homeserver.local", seenTarget)
+        assertEquals(0, upstream.calls)
+
+        val response = parseResponse(outcome.response)
+        assertEquals(DnsFlags.RCODE_NOERROR, response.rcode)
+        assertEquals(1, readUShort(outcome.response, 6)) // ANCOUNT
+        assertArrayEquals(
+            byteArrayOf(10, 0xFA.toByte(), 81, 0xD3.toByte()),
+            outcome.response.copyOfRange(outcome.response.size - 4, outcome.response.size),
+        )
+        // Answer TTL (offset: header 12 + name 15 + qtype/qclass 4 + ptr/type/class 6).
+        assertEquals(30, readUInt(outcome.response, 37))
+    }
+
+    @Test
+    fun `local A with literal IPv4 target answers with that address`() = runBlocking {
+        val upstream = RecordingResolver { error("must not reach public upstream") }
+        val (localQuery, bytes) = parseQuery("home.arpa")
+        val outcome = processor(
+            blocked = emptyList(),
+            localConfig = localConfig(target = "10.250.81.211"),
+            localResolve = { host -> host }, // literal bypass: resolver returns it as-is
+        ).process(localQuery, bytes, upstream::resolve)
+
+        outcome as QueryOutcome.Local
+        assertTrue(outcome.success)
+        assertEquals("local:10.250.81.211", outcome.detail)
+        assertEquals(0, upstream.calls)
+    }
+
+    @Test
+    fun `local AAAA and HTTPS get immediate empty NOERROR`() = runBlocking {
+        val upstream = RecordingResolver { error("must not reach public upstream") }
+        var localCalls = 0
+        val p = processor(
+            blocked = emptyList(),
+            localConfig = localConfig(),
+            localResolve = { localCalls++; "10.250.81.211" },
+        )
+
+        val (aaaa, aaaaBytes) = parseQuery("nas.home.arpa", DnsType.AAAA)
+        val aaaaOutcome = p.process(aaaa, aaaaBytes, upstream::resolve) as QueryOutcome.Local
+        assertTrue(aaaaOutcome.success)
+        assertEquals("local:nodata", aaaaOutcome.detail)
+        assertEquals(DnsFlags.RCODE_NOERROR, parseResponse(aaaaOutcome.response).rcode)
+        assertEquals(0, readUShort(aaaaOutcome.response, 6)) // ANCOUNT: NODATA
+
+        val (https, httpsBytes) = parseQuery("nas.home.arpa", DnsType.HTTPS)
+        val httpsOutcome = p.process(https, httpsBytes, upstream::resolve) as QueryOutcome.Local
+        assertTrue(httpsOutcome.success)
+        assertEquals(0, readUShort(httpsOutcome.response, 6))
+
+        assertEquals(0, upstream.calls)
+        assertEquals(0, localCalls) // NODATA never needs LAN resolution
+    }
+
+    @Test
+    fun `unresolved local A fails with NXDOMAIN and stays off the upstream`() = runBlocking {
+        val upstream = RecordingResolver { error("must not leak home.arpa upstream") }
+        val (localQuery, bytes) = parseQuery("nas.home.arpa")
+        val outcome = processor(
+            blocked = emptyList(),
+            localConfig = localConfig(),
+            localResolve = { null },
+        ).process(localQuery, bytes, upstream::resolve)
+
+        outcome as QueryOutcome.Local
+        assertFalse(outcome.success)
+        assertEquals(DnsFlags.RCODE_NXDOMAIN, parseResponse(outcome.response).rcode)
+        assertEquals(0, readUShort(outcome.response, 6))
+        assertEquals(0, upstream.calls)
+    }
+
+    @Test
+    fun `split-DNS disabled falls through to upstream`() = runBlocking {
+        val upstream = RecordingResolver()
+        val (localQuery, bytes) = parseQuery("nas.home.arpa")
+        val outcome = processor(
+            blocked = emptyList(),
+            localConfig = LocalSplitDnsConfig.DISABLED,
+            localResolve = { error("must not resolve locally while disabled") },
+        ).process(localQuery, bytes, upstream::resolve)
+
+        assertTrue(outcome is QueryOutcome.Allowed)
+        assertEquals(1, upstream.calls)
+    }
+
+    @Test
+    fun `non-matching lookalike domain still goes upstream`() = runBlocking {
+        val upstream = RecordingResolver()
+        val (lookalike, bytes) = parseQuery("evilhome.arpa")
+        val outcome = processor(
+            blocked = emptyList(),
+            localConfig = localConfig(),
+            localResolve = { error("must not intercept lookalike names") },
+        ).process(lookalike, bytes, upstream::resolve)
+
+        assertTrue(outcome is QueryOutcome.Allowed)
+        assertEquals(1, upstream.calls)
+    }
+
+    private fun readUInt(data: ByteArray, index: Int): Int =
+        ((data[index].toInt() and 0xFF) shl 24) or
+            ((data[index + 1].toInt() and 0xFF) shl 16) or
+            ((data[index + 2].toInt() and 0xFF) shl 8) or
+            (data[index + 3].toInt() and 0xFF)
 
     private fun readUShort(data: ByteArray, index: Int): Int =
         ((data[index].toInt() and 0xFF) shl 8) or (data[index + 1].toInt() and 0xFF)

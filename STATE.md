@@ -1,7 +1,7 @@
 # STATE.md
 
 STATUS: COMPLETE
-CURRENT_MILESTONE: none (M1-M12 complete + boot/activation reliability + performance)
+CURRENT_MILESTONE: none (M1-M12 complete + boot/activation + perf + local split-DNS 1.1.0)
 COMPLETED_MILESTONES: [M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12]
 LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 
@@ -85,6 +85,12 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 - `app/src/test/java/io/github/atharvashelkeatwork/nullroute/vpn/BootStartPolicyTest.kt` (new)
 - `app/src/test/java/io/github/atharvashelkeatwork/nullroute/vpn/DnsQueryProcessorTest.kt`
 - `app/src/test/java/io/github/atharvashelkeatwork/nullroute/vpn/VpnStatusHolderTest.kt`
+- Split-DNS beat: `vpn/LocalSplitDns.kt`, `upstream/LocalMdnsResolver.kt`,
+  `dns/DnsResponseSynthesizer.kt`, `vpn/DnsQueryProcessor.kt`,
+  `vpn/VpnPreferences.kt`, `vpn/VpnStatus.kt`, `vpn/NullRouteVpnService.kt`,
+  `ui/DashboardScreen.kt`, `ui/NullRouteApp.kt`, `MainActivity.kt`,
+  `app/build.gradle.kts` (1.1.0), tests `LocalSplitDnsConfigTest`,
+  `LocalMdnsResolverTest`, extended `DnsQueryProcessorTest`.
 - Perf beat: `filter/DomainNormalizer.kt`, `filter/FilterRuleParser.kt`,
   `filter/DomainSuffixTrie.kt`, `filter/DomainFilterEngine.kt`,
   `filter/FilterListStore.kt`, `filter/ImmutableSafeAllowlist.kt`,
@@ -96,11 +102,36 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 - `./scripts/verify.sh` → PASS (static invariants, assembleDebug, testDebugUnitTest)
 - `./scripts/verify.sh --final` → PASS: all final checks succeeded, APK ready at
   `app/build/outputs/apk/debug/nullroute-debug.apk`
-- `testDebugUnitTest` → 252 tests, 0 failures, 0 errors, 1 skipped (gated benchmark)
+- `testDebugUnitTest` → 273 tests, 0 failures, 0 errors, 1 skipped (gated benchmark)
 - Anti-brick invariants confirmed: DNS-only TUN routes (`10.111.222.1/32`,
   `fd00:111:222::1/128`), `addDisallowedApplication(packageName)` +
   `protect(socket)`, <=2500ms upstream timeout / 5-failure fail-open, captive
   portal guard, zero AccessibilityService, zero POST_NOTIFICATIONS.
+
+## This Beat — Completed Work (Local Split-DNS, v1.1.0)
+- `LocalSplitDnsConfig` + `VpnPreferences` (`localSplitDnsEnabled` default
+  false, `localDomainSuffix` default `home.arpa`, `localTargetHost` default
+  `hp-homeserver.local` or literal IPv4). `DnsQueryProcessor` intercepts
+  matching QNAMEs before blocklist/upstream: `A` synthesizes NOERROR with the
+  LAN IP (TTL 30s, `DnsResponseSynthesizer.synthesizeA`), AAAA/HTTPS/other
+  get empty NOERROR NODATA (`synthesizeNoData`), failures return NXDOMAIN —
+  `.home.arpa` never leaks to public DoH; outcomes log as ALLOWED/FAILED
+  with `local:` details via new `QueryOutcome.Local`.
+- `LocalMdnsResolver` (upstream/): literal-IPv4 bypass; protected
+  `DatagramSocket` mDNS queries to `224.0.0.251:5353` with QU bit QCLASS
+  `0x8001` (unicast replies, no multicast lock needed on hotspot),
+  TTL 1, per-interface binding over private-IPv4 interfaces excluding
+  `tun*`/`rmnet*`/`ccmni*` with `swlan*` > `ap*` > `wlan*` priority, 800 ms
+  timeout, 30 s in-memory cache. Cache cleared in
+  `NullRouteVpnService.onNetworkChanged`, on pipeline teardown/restart
+  (settings changes), with pure/testable encode+answer-parse helpers.
+- UI: "Local split DNS" dashboard card (toggle, suffix + target text fields
+  with Save, last resolved IP from `VpnStatus.localResolvedIp`, Test Resolve
+  via service action `ACTION_TEST_LOCAL_DNS` using the protected resolver).
+- Tests: 21 new JVM tests (suffix matching, A/NODATA/NXDOMAIN interception,
+  literal bypass, QU encoding, answer parsing, interface selection, fake-
+  socket resolve + 30 s cache + clear). Suite: 273 tests green.
+- Version bumped to 1.1.0 (versionCode 3), tag `v1.1.0`.
 
 ## Release Artifacts Convention
 - Tag `v1.0.1` (commit `01edf7d`) is pushed. Signed release artifacts live

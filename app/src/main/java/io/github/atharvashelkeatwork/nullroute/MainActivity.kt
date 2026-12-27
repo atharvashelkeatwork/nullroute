@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity() {
     private var autoStartOnBoot by mutableStateOf(false)
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var chromeSecureDnsTipVisible by mutableStateOf(true)
+    private var localSplitDnsEnabled by mutableStateOf(false)
+    private var localDomainSuffix by mutableStateOf(io.github.atharvashelkeatwork.nullroute.vpn.LocalSplitDnsConfig.DEFAULT_SUFFIX)
+    private var localTargetHost by mutableStateOf(io.github.atharvashelkeatwork.nullroute.vpn.LocalSplitDnsConfig.DEFAULT_TARGET)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -83,6 +86,9 @@ class MainActivity : ComponentActivity() {
         autoStartOnBoot = preferences.autoStartOnBoot
         themeMode = themePreferences.mode
         chromeSecureDnsTipVisible = !preferences.chromeSecureDnsTipDismissed
+        localSplitDnsEnabled = preferences.localSplitDnsEnabled
+        localDomainSuffix = preferences.localDomainSuffix
+        localTargetHost = preferences.localTargetHost
         privateDnsActive = isPrivateDnsActive()
 
         setContent {
@@ -153,6 +159,12 @@ class MainActivity : ComponentActivity() {
                     onToggleProtection = onToggleProtection,
                     onDohPresetSelected = remember { ::selectDohPreset },
                     onAutoStartChanged = onAutoStartChanged,
+                    localSplitDnsEnabled = localSplitDnsEnabled,
+                    localDomainSuffix = localDomainSuffix,
+                    localTargetHost = localTargetHost,
+                    onLocalSplitDnsChanged = remember { ::applyLocalSplitDnsEnabled },
+                    onLocalSplitDnsSettingsChanged = remember { ::setLocalSplitDnsSettings },
+                    onTestLocalResolve = remember { ::testLocalResolve },
                     onOpenVpnSettings = remember { ::openVpnSettings },
                     onCycleTheme = onCycleTheme,
                     onDismissChromeSecureDnsTip = onDismissChromeSecureDnsTip,
@@ -280,6 +292,34 @@ class MainActivity : ComponentActivity() {
     }
 
     // --- settings and rules -------------------------------------------------
+
+    // --- local split DNS -----------------------------------------------------
+
+    private fun applyLocalSplitDnsEnabled(enabled: Boolean) {
+        localSplitDnsEnabled = enabled
+        preferences.localSplitDnsEnabled = enabled
+        // Restart rebuilds the resolver (fresh cache) and re-reads settings.
+        restartProtectionIfActive()
+    }
+
+    private fun setLocalSplitDnsSettings(suffix: String, target: String) {
+        val normalizedSuffix =
+            io.github.atharvashelkeatwork.nullroute.vpn.LocalSplitDnsConfig.normalizeSuffix(suffix)
+        if (normalizedSuffix.isEmpty()) return
+        localDomainSuffix = normalizedSuffix
+        localTargetHost = target.trim()
+        preferences.localDomainSuffix = normalizedSuffix
+        preferences.localTargetHost = target.trim()
+        restartProtectionIfActive()
+    }
+
+    private fun testLocalResolve() {
+        if (!VpnStatusRepository.holder.status.value.running) return
+        startService(
+            Intent(this, NullRouteVpnService::class.java)
+                .setAction(NullRouteVpnService.ACTION_TEST_LOCAL_DNS),
+        )
+    }
 
     private fun selectDohPreset(preset: DohPreset) {
         if (preset == dohPreset) return

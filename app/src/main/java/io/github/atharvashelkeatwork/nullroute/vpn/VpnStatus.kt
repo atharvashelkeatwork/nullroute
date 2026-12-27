@@ -35,6 +35,8 @@ data class VpnStatus(
     val failOpen: Boolean = false,
     val privateDnsActive: Boolean = false,
     val activeRuleCount: Int = 0,
+    /** Last IPv4 resolved by local split-DNS, shown in the dashboard card. */
+    val localResolvedIp: String? = null,
     val blockedQueries: Long = 0,
     val allowedQueries: Long = 0,
     val failedQueries: Long = 0,
@@ -116,6 +118,10 @@ class VpnStatusHolder {
 
     fun onRuleCount(count: Int) {
         _status.update { it.copy(activeRuleCount = count) }
+    }
+
+    fun onLocalResolvedIp(ip: String?) {
+        _status.update { it.copy(localResolvedIp = ip) }
     }
 
     fun recordBlocked() {

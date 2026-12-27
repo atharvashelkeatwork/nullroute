@@ -52,6 +52,41 @@ object DnsResponseSynthesizer {
         )
     }
 
+    /** TTL used for local split-DNS answers (short, so LAN changes apply fast). */
+    const val LOCAL_TTL_SECONDS = 30
+
+    /** NOERROR `A` answer carrying [ipv4Address] with a short local TTL. */
+    fun synthesizeA(
+        query: DnsQuery,
+        ipv4Address: ByteArray,
+        ttlSeconds: Int = LOCAL_TTL_SECONDS,
+    ): ByteArray {
+        require(ipv4Address.size == 4) { "A record RDATA must be 4 bytes" }
+        return buildResponse(
+            query = query,
+            rcode = DnsFlags.RCODE_NOERROR,
+            answerData = ipv4Address,
+            ttlSeconds = ttlSeconds,
+            includeNegativeSoa = false,
+        )
+    }
+
+    /**
+     * Empty NOERROR answer (NODATA): 0 answers, negative SOA with short TTL.
+     * Used for local split-DNS AAAA/HTTPS queries so dual-stack clients fall
+     * back to IPv4 immediately instead of stalling.
+     */
+    fun synthesizeNoData(
+        query: DnsQuery,
+        ttlSeconds: Int = LOCAL_TTL_SECONDS,
+    ): ByteArray = buildResponse(
+        query = query,
+        rcode = DnsFlags.RCODE_NOERROR,
+        answerData = null,
+        ttlSeconds = ttlSeconds,
+        includeNegativeSoa = true,
+    )
+
     /**
      * Empty answer carrying [rcode] (SERVFAIL by default).
      *

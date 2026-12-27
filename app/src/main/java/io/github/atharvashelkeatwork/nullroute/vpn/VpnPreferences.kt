@@ -51,6 +51,34 @@ class VpnPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_BYPASS_DEFAULTS_SEEDED, false)
         set(value) = prefs.edit().putBoolean(KEY_BYPASS_DEFAULTS_SEEDED, value).apply()
 
+    // --- local split DNS ---------------------------------------------------
+
+    /** Whether `*.home.arpa`-style local names bypass public upstreams. */
+    var localSplitDnsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LOCAL_SPLIT_DNS_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_LOCAL_SPLIT_DNS_ENABLED, value).apply()
+
+    /** Local suffix intercepted by split DNS (default `home.arpa`). */
+    var localDomainSuffix: String
+        get() = prefs.getString(KEY_LOCAL_DOMAIN_SUFFIX, LocalSplitDnsConfig.DEFAULT_SUFFIX)
+            ?: LocalSplitDnsConfig.DEFAULT_SUFFIX
+        set(value) = prefs.edit()
+            .putString(KEY_LOCAL_DOMAIN_SUFFIX, LocalSplitDnsConfig.normalizeSuffix(value))
+            .apply()
+
+    /** mDNS `.local` host or literal IPv4 that local names resolve to. */
+    var localTargetHost: String
+        get() = prefs.getString(KEY_LOCAL_TARGET_HOST, LocalSplitDnsConfig.DEFAULT_TARGET)
+            ?: LocalSplitDnsConfig.DEFAULT_TARGET
+        set(value) = prefs.edit().putString(KEY_LOCAL_TARGET_HOST, value.trim()).apply()
+
+    /** Current split-DNS settings as one immutable snapshot. */
+    fun localSplitConfig(): LocalSplitDnsConfig = LocalSplitDnsConfig(
+        enabled = localSplitDnsEnabled,
+        localDomainSuffix = localDomainSuffix,
+        localTargetHost = localTargetHost,
+    )
+
     /** The Chrome secure-DNS tip stays dismissed across launches. */
     var chromeSecureDnsTipDismissed: Boolean
         get() = prefs.getBoolean(KEY_CHROME_DNS_TIP_DISMISSED, false)
@@ -67,5 +95,8 @@ class VpnPreferences(context: Context) {
         private const val KEY_BYPASS_PACKAGES = "bypass_packages"
         private const val KEY_BYPASS_DEFAULTS_SEEDED = "bypass_defaults_seeded"
         private const val KEY_CHROME_DNS_TIP_DISMISSED = "chrome_dns_tip_dismissed"
+        private const val KEY_LOCAL_SPLIT_DNS_ENABLED = "local_split_dns_enabled"
+        private const val KEY_LOCAL_DOMAIN_SUFFIX = "local_domain_suffix"
+        private const val KEY_LOCAL_TARGET_HOST = "local_target_host"
     }
 }
