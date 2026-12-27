@@ -28,11 +28,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,8 +41,8 @@ import androidx.compose.ui.unit.em
 import io.github.atharvashelkeatwork.nullroute.R
 import io.github.atharvashelkeatwork.nullroute.upstream.DohPreset
 import io.github.atharvashelkeatwork.nullroute.vpn.VpnStatus
+import io.github.atharvashelkeatwork.nullroute.vpn.VpnStatusRepository
 import java.util.Locale
-import kotlinx.coroutines.delay
 
 @Composable
 fun DashboardScreen(
@@ -59,6 +57,7 @@ fun DashboardScreen(
     onToggleProtection: () -> Unit,
     onDohPresetSelected: (DohPreset) -> Unit,
     onAutoStartChanged: (Boolean) -> Unit,
+    onOpenVpnSettings: () -> Unit,
     onCycleTheme: () -> Unit,
     onDismissChromeSecureDnsTip: () -> Unit,
 ) {
@@ -96,15 +95,26 @@ fun DashboardScreen(
                 )
             }
         }
+        if (status.activationFailed) {
+            item {
+                WarningCard(
+                    "Couldn't open the DNS tunnel. Grant VPN permission when prompted, " +
+                        "disable any other active VPN, then tap to activate again.",
+                )
+            }
+        }
 
         item {
+            // Live counters are collected only here, so each DNS query
+            // recomposes this strip instead of the whole dashboard.
+            val live by VpnStatusRepository.holder.status.collectAsState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth(),
             ) {
                 StatStrip(
-                    blocked = status.blockedQueries,
-                    allowed = status.allowedQueries,
+                    blocked = live.blockedQueries,
+                    allowed = live.allowedQueries,
                     rules = activeRuleCount,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -134,13 +144,16 @@ fun DashboardScreen(
                     }
                 }
             }
-        } else if (status.failedQueries > 0) {
+        } else {
             item {
-                Text(
-                    text = "${formatCount(status.failedQueries)} upstream failures",
-                    style = MaterialTheme.typography.labelSmall.tnum(),
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
+                val live by VpnStatusRepository.holder.status.collectAsState()
+                if (live.failedQueries > 0) {
+                    Text(
+                        text = "${formatCount(live.failedQueries)} upstream failures",
+                        style = MaterialTheme.typography.labelSmall.tnum(),
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
             }
         }
 
@@ -212,6 +225,27 @@ fun DashboardScreen(
                 )
             }
         }
+
+        item {
+            HairlineCard {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Always-on VPN",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = "For guaranteed auto-start before unlock, enable Always-on VPN " +
+                            "for nullroute in Android's VPN settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onOpenVpnSettings) { Text("Open VPN settings") }
+                }
+            }
+        }
     }
 }
 
@@ -267,36 +301,33 @@ private fun DashboardTopBar(themeMode: ThemeMode, onCycleTheme: () -> Unit) {
 @Composable
 private fun ProtectionHero(status: VpnStatus, onToggle: () -> Unit) {
     val haptics = rememberHaptics()
-    var pendingRunning by remember { mutableStateOf<Boolean?>(null) }
 
-    // The service status is authoritative: drop the optimistic state on change.
-    LaunchedEffect(status.running, status.paused) { pendingRunning = null }
-    // Safety valve so a dismissed consent dialog can never leave the hero stuck.
-    LaunchedEffect(pendingRunning) {
-        if (pendingRunning != null) {
-            delay(2_500)
-            pendingRunning = null
-        }
-    }
-
-    val running = pendingRunning ?: status.running
-    val paused = pendingRunning == null && status.paused
-    val captive = pendingRunning == null && status.captivePortalActive
+    // The service reports real activation progress instead of a timed optimistic
+    // guess, so the hero never flickers back to STANDBY while the TUN is opening.
+    val starting = status.starting
+    val running = status.running && !starting
+    val paused = !starting && status.paused
+    val captive = !starting && status.captivePortalActive
 
     val accent = when {
-        captive || paused -> MaterialTheme.colorScheme.tertiary
+        starting -> MaterialTheme.colorScheme.primary
+        captive || paused || status.activationFailed -> MaterialTheme.colorScheme.tertiary
         running -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val statusLine = when {
+        starting -> "◌ ACTIVATING · establishing tunnel"
         captive -> "▲ PAUSED · captive portal"
         paused -> "▲ PAUSED · ${status.pauseReason?.name?.lowercase() ?: "paused"}"
+        status.activationFailed -> "▲ STANDBY · activation failed"
         running -> "● ACTIVE · 0.0.0.0 sinkhole"
         else -> "○ STANDBY · tap to activate"
     }
     val subtitle = when {
+        starting -> "Opening the DNS-only tunnel with bundled rules"
         captive -> "Waiting for the network to validate"
         paused -> "Tap to resume filtering"
+        status.activationFailed -> "Tap to retry · check VPN permission if it persists"
         running -> "Blocking ads and trackers for every app"
         else -> "One tunnel, every app, DNS only"
     }
@@ -314,9 +345,8 @@ private fun ProtectionHero(status: VpnStatus, onToggle: () -> Unit) {
                     .clip(MaterialTheme.shapes.medium)
                     .background(accent.copy(alpha = 0.10f))
                     .border(1.dp, accent, MaterialTheme.shapes.medium)
-                    .clickable {
+                    .clickable(enabled = !starting) {
                         val turningOn = paused || !running
-                        pendingRunning = turningOn
                         if (turningOn) haptics.toggleOn() else haptics.toggleOff()
                         onToggle()
                     },

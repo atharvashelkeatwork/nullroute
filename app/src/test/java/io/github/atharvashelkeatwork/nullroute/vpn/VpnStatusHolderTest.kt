@@ -87,4 +87,47 @@ class VpnStatusHolderTest {
 
         assertEquals(1, holder.status.value.blockedQueries)
     }
+
+    @Test
+    fun `starting is exposed until the tunnel is up or fails`() {
+        holder.onStarting()
+        assertTrue(holder.status.value.starting)
+        assertFalse(holder.status.value.running)
+        assertFalse(holder.status.value.activationFailed)
+
+        holder.onStarted()
+        assertFalse(holder.status.value.starting)
+        assertTrue(holder.status.value.running)
+    }
+
+    @Test
+    fun `withoutCounters makes counter-only changes compare equal`() {
+        holder.onStarted()
+        holder.recordBlocked()
+        holder.recordAllowed()
+        holder.recordFailed()
+
+        val structural = holder.status.value.withoutCounters()
+        assertEquals(0L, structural.blockedQueries)
+        assertEquals(0L, structural.allowedQueries)
+        assertEquals(0L, structural.failedQueries)
+        assertTrue(structural.running)
+
+        holder.recordBlocked()
+        assertEquals(structural, holder.status.value.withoutCounters())
+    }
+
+    @Test
+    fun `start failure clears starting and reports activationFailed`() {
+        holder.onStarting()
+        holder.onStartFailed()
+
+        val status = holder.status.value
+        assertFalse(status.starting)
+        assertFalse(status.running)
+        assertTrue(status.activationFailed)
+
+        holder.onStarting()
+        assertFalse(holder.status.value.activationFailed)
+    }
 }

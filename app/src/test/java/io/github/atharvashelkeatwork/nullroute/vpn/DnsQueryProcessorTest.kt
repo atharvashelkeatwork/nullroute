@@ -202,6 +202,24 @@ class DnsQueryProcessorTest {
     }
 
     @Test
+    fun `full rule engine can be swapped in without interrupting the tunnel`() = runBlocking {
+        val processor = processor(blocked = emptyList())
+        val resolver = RecordingResolver()
+
+        assertTrue(
+            processor.process(query, queryBytes, resolver::resolve) is QueryOutcome.Allowed,
+        )
+
+        processor.replaceFilterEngine(
+            VpnTestData.filterEngine(blocked = listOf("ads.example.com")),
+        )
+
+        assertTrue(
+            processor.process(query, queryBytes, resolver::resolve) is QueryOutcome.Blocked,
+        )
+    }
+
+    @Test
     fun `resolver receives the exact raw query bytes`() = runBlocking {
         var seen: ByteArray? = null
         val resolver = RecordingResolver {

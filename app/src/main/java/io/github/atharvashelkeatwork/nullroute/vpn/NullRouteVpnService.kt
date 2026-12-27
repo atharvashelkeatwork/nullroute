@@ -36,16 +36,18 @@ import java.io.IOException
 import java.net.DatagramSocket
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 
 /**
@@ -68,9 +70,12 @@ class NullRouteVpnService : VpnService() {
     private val statusHolder = VpnStatusRepository.holder
     private val running = AtomicBoolean(false)
     private val starting = AtomicBoolean(false)
+    private val stopped = AtomicBoolean(false)
     private val initialised = AtomicBoolean(false)
+    private val ruleGeneration = AtomicInteger(0)
     private val writeLock = Any()
-    private val inFlight = Semaphore(MAX_IN_FLIGHT_QUERIES)
+    private val droppedPackets = java.util.concurrent.atomic.AtomicLong(0)
+    @Volatile private var lastNetworkFlushAt = 0L
 
     private lateinit var preferences: VpnPreferences
 
@@ -80,6 +85,8 @@ class NullRouteVpnService : VpnService() {
     private var upstreamCache: DnsResponseCache? = null
     private var okHttpClient: OkHttpClient? = null
     private var upstreamClient: UpstreamDnsClient? = null
+    private var queryProcessor: DnsQueryProcessor? = null
+    private var ruleLoadJob: Job? = null
     private var engine: DnsTunEngine? = null
     private var connectivityManager: ConnectivityManager? = null
 
@@ -115,7 +122,6 @@ class NullRouteVpnService : VpnService() {
         super.onCreate()
         preferences = VpnPreferences(this)
         createNotificationChannel()
-        statusHolder.onStopped()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -135,6 +141,7 @@ class NullRouteVpnService : VpnService() {
 
             ACTION_RESUME -> resumeProtection()
             ACTION_RESTART -> restartPipeline()
+            ACTION_RELOAD_RULES -> reloadFullRules()
             else -> ensureStarted()
         }
         return START_STICKY
@@ -151,25 +158,79 @@ class NullRouteVpnService : VpnService() {
         }
         if (!starting.compareAndSet(false, true)) return
 
+        stopped.set(false)
+        statusHolder.onStarting()
+        updateNotification()
+
         scope.launch {
             try {
+                // Only the ~1 KB bundled list and user rules are parsed on the
+                // activation path so the TUN comes up in milliseconds, even on
+                // first boot when remote lists are hundreds of thousands of rules.
                 initialize()
-                establishTun()
-                // First VPN start with only the bundled fallback list: pull the
-                // high-coverage remote lists in the background. The engine keeps
-                // using the bundled rules until the next pipeline rebuild.
-                runCatching {
-                    FilterListManager(applicationContext).ensureInitialSync()
+                establishWithRetry()
+                if (running.get() && !stopped.get() && !preferences.pausedByUser) {
+                    // Apply cached remote lists right away (works offline), then
+                    // fetch any missing lists and swap in the full engine again
+                    // without tearing down the tunnel.
+                    val listManager = FilterListManager(applicationContext)
+                    reloadFullRules()
+                    val hadAllLists = listManager.hasDownloadedLists()
+                    runCatching { listManager.ensureInitialSync() }
+                    if (!hadAllLists && running.get() && !stopped.get()) {
+                        reloadFullRules()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Could not start protection", e)
-                statusHolder.onStopped()
+                statusHolder.onStartFailed()
                 preferences.protectionRunning = false
                 updateNotification()
             } finally {
                 starting.set(false)
+                if (!running.get() && !preferences.pausedByUser && !stopped.get()) {
+                    stopProtection()
+                }
+            }
+        }
+    }
+
+    /**
+     * Bounded retry for transient boot/connectivity failures. The foreground
+     * service stays alive while retrying so Android does not kill the process
+     * mid-reboot, but it never leaves a dead tunnel running indefinitely.
+     */
+    private suspend fun establishWithRetry() {
+        for ((attempt, waitMillis) in ESTABLISH_RETRY_DELAYS.withIndex()) {
+            if (waitMillis > 0L) delay(waitMillis)
+            if (running.get() || stopped.get() || preferences.pausedByUser) return
+            if (statusHolder.status.value.paused) return
+            if (watchdog?.state?.value?.failOpen == true) return
+            if (establishTun()) return
+            Log.w(TAG, "TUN establishment attempt ${attempt + 1} failed")
+        }
+    }
+
+    /** Rebuilds the full filter engine in the background and swaps it atomically. */
+    private fun reloadFullRules() {
+        if (!initialised.get() || stopped.get()) return
+        val generation = ruleGeneration.get()
+        ruleLoadJob?.cancel()
+        ruleLoadJob = scope.launch(Dispatchers.IO) {
+            try {
+                val fullEngine = FilterRuleProvider(applicationContext).buildEngine {
+                    coroutineContext.isActive && ruleGeneration.get() == generation
+                }
+                if (ruleGeneration.get() != generation) return@launch
+                queryProcessor?.replaceFilterEngine(fullEngine)
+                statusHolder.onRuleCount(fullEngine.ruleCount)
+                updateNotification()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not load full filter rules; bundled rules stay active", e)
             }
         }
     }
@@ -177,7 +238,7 @@ class NullRouteVpnService : VpnService() {
     private fun initialize() {
         if (initialised.get()) return
 
-        val filterEngine = DomainFilterEngine(FilterRuleProvider(this).build())
+        val filterEngine = DomainFilterEngine(FilterRuleProvider(this).buildFast())
         statusHolder.onRuleCount(filterEngine.ruleCount)
 
         val watchdog = ConnectivityWatchdog()
@@ -202,16 +263,17 @@ class NullRouteVpnService : VpnService() {
         )
         upstreamClient = upstream
 
-        engine = DnsTunEngine(
-            DnsQueryProcessor(
-                filterEngine = filterEngine,
-                blockedResponseMode = preferences.blockedResponseMode,
-                bypassFiltering = {
-                    val state = watchdog.state.value
-                    state.filteringPaused || state.failOpen
-                },
-            ),
-        )
+        DnsQueryProcessor(
+            filterEngine = filterEngine,
+            blockedResponseMode = preferences.blockedResponseMode,
+            bypassFiltering = {
+                val state = watchdog.state.value
+                state.filteringPaused || state.failOpen
+            },
+        ).also { processor ->
+            queryProcessor = processor
+            engine = DnsTunEngine(processor)
+        }
 
         val connectivityManager = getSystemService(ConnectivityManager::class.java)
         this.connectivityManager = connectivityManager
@@ -230,8 +292,9 @@ class NullRouteVpnService : VpnService() {
         initialised.set(true)
     }
 
-    private fun establishTun() {
-        if (running.get()) return
+    /** Returns true when the TUN was established and the reader thread is running. */
+    private fun establishTun(): Boolean {
+        if (running.get()) return true
 
         val builder = Builder()
             .setSession(VpnTunConfig.SESSION_NAME)
@@ -264,11 +327,14 @@ class NullRouteVpnService : VpnService() {
             null
         }
         if (descriptor == null) {
-            // Consent was revoked or another VPN is active; the UI can request
-            // permission again. No TUN means normal internet keeps working.
+            // Consent was revoked or another VPN is active; the retry loop may
+            // still recover from a boot-time race. No TUN means normal internet
+            // keeps working the whole time.
             Log.w(TAG, "VPN was not established (missing consent or another VPN)")
-            stopProtection()
-            return
+            statusHolder.onStartFailed()
+            preferences.protectionRunning = false
+            updateNotification()
+            return false
         }
 
         tun = descriptor
@@ -291,10 +357,32 @@ class NullRouteVpnService : VpnService() {
         } else if (watchdog?.state?.value?.failOpen == true) {
             pauseProtection(PauseReason.UPSTREAM_FAILURE)
         }
+        return true
     }
 
     private fun startReaderThread() {
         val input = tunInput ?: return
+        // Bounded hand-off between the blocking reader thread and a fixed
+        // pool of packet workers. Previously one coroutine was launched per
+        // packet *before* waiting on the in-flight semaphore, so a burst
+        // could queue unbounded suspended coroutines. Now at most
+        // MAX_IN_FLIGHT_QUERIES packets are being handled and
+        // PACKET_QUEUE_CAPACITY more may wait; excess packets are dropped
+        // (UDP clients retry, TCP retransmits) instead of growing memory.
+        val packetQueue = Channel<ByteArray>(capacity = PACKET_QUEUE_CAPACITY)
+        repeat(MAX_IN_FLIGHT_QUERIES) {
+            scope.launch {
+                for (packet in packetQueue) {
+                    try {
+                        handlePacket(packet)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Dropping packet after handler failure", e)
+                    }
+                }
+            }
+        }
         val thread = Thread({
             try {
                 val buffer = ByteArray(VpnTunConfig.MAX_PACKET_SIZE)
@@ -306,17 +394,12 @@ class NullRouteVpnService : VpnService() {
                     }
                     if (length <= 0) continue
                     val packet = buffer.copyOf(length)
-                    scope.launch {
-                        try {
-                            inFlight.withPermit { handlePacket(packet) }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Dropping packet after handler failure", e)
-                        }
+                    if (packetQueue.trySend(packet).isFailure) {
+                        droppedPackets.incrementAndGet()
                     }
                 }
             } finally {
+                packetQueue.close()
                 // If the reader dies while protection is supposed to be on,
                 // tear the TUN down so the system DNS takes over (fail open)
                 // instead of blackholing every lookup.
@@ -398,6 +481,9 @@ class NullRouteVpnService : VpnService() {
     }
 
     private fun teardownPipeline() {
+        ruleGeneration.incrementAndGet()
+        ruleLoadJob?.cancel()
+        ruleLoadJob = null
         watchdogJob?.cancel()
         watchdogJob = null
         captivePortalMonitor?.stop()
@@ -406,6 +492,7 @@ class NullRouteVpnService : VpnService() {
         upstreamCache = null
         okHttpClient = null
         upstreamClient = null
+        queryProcessor = null
         engine = null
         initialised.set(false)
     }
@@ -417,6 +504,7 @@ class NullRouteVpnService : VpnService() {
     }
 
     private fun stopProtection() {
+        stopped.set(true)
         closeTun()
         statusHolder.onStopped()
         preferences.protectionRunning = false
@@ -450,6 +538,7 @@ class NullRouteVpnService : VpnService() {
 
     override fun onRevoke() {
         Log.i(TAG, "VPN permission revoked by the system")
+        stopped.set(true)
         preferences.pausedByUser = false
         preferences.protectionRunning = false
         statusHolder.onStopped()
@@ -459,6 +548,7 @@ class NullRouteVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        stopped.set(true)
         closeTun()
         teardownPipeline()
         scope.cancel()
@@ -480,6 +570,13 @@ class NullRouteVpnService : VpnService() {
     }
 
     private fun onNetworkChanged() {
+        // A handoff fires onAvailable(new) and onLost(old) back to back;
+        // flushing the cache and every pooled TLS connection twice (and on
+        // every flapping capability bounce) just forces cold handshakes.
+        // Coalesce bursts: at most one flush per NETWORK_FLUSH_DEBOUNCE_MS.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastNetworkFlushAt < NETWORK_FLUSH_DEBOUNCE_MS) return
+        lastNetworkFlushAt = now
         scope.launch {
             upstreamCache?.clear()
             okHttpClient?.connectionPool?.evictAll()
@@ -541,17 +638,25 @@ class NullRouteVpnService : VpnService() {
     }
 
     private fun startForegroundNotification(): Boolean {
-        return try {
-            val notification = buildNotification()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // VPN apps with OP_ACTIVATE_VPN qualify for systemExempted on AOSP,
+            // but OEMs and boot-time states can deny it; specialUse is a safe
+            // fallback that is also allowed to start from BOOT_COMPLETED.
+            for (type in FGS_TYPES) {
+                try {
+                    startForeground(NOTIFICATION_ID, notification, type)
+                    return true
+                } catch (e: Exception) {
+                    Log.w(TAG, "Foreground service type $type was not allowed", e)
+                }
             }
+            Log.e(TAG, "Could not enter the foreground with any allowed type")
+            stopSelf()
+            return false
+        }
+        return try {
+            startForeground(NOTIFICATION_ID, notification)
             true
         } catch (e: Exception) {
             Log.e(TAG, "Could not enter the foreground", e)
@@ -626,10 +731,18 @@ class NullRouteVpnService : VpnService() {
         const val ACTION_PAUSE = "io.github.atharvashelkeatwork.nullroute.action.PAUSE"
         const val ACTION_RESUME = "io.github.atharvashelkeatwork.nullroute.action.RESUME"
         const val ACTION_RESTART = "io.github.atharvashelkeatwork.nullroute.action.RESTART"
+        const val ACTION_RELOAD_RULES = "io.github.atharvashelkeatwork.nullroute.action.RELOAD_RULES"
 
         const val CHANNEL_ID = "nullroute_vpn"
         const val NOTIFICATION_ID = 1001
 
         private const val MAX_IN_FLIGHT_QUERIES = 64
+        private const val PACKET_QUEUE_CAPACITY = 128
+        private const val NETWORK_FLUSH_DEBOUNCE_MS = 2_000L
+        private val ESTABLISH_RETRY_DELAYS = longArrayOf(0L, 1_000L, 3_000L, 8_000L)
+        private val FGS_TYPES = intArrayOf(
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+        )
     }
 }

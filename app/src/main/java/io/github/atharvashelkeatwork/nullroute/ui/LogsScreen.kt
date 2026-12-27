@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -64,13 +66,14 @@ private enum class LogFilter(val label: String, val outcome: QueryLogOutcome?) {
 
 @Composable
 fun LogsScreen(
-    entries: List<QueryLogEntry>,
+    entriesFlow: StateFlow<List<QueryLogEntry>>,
     userRules: UserRuleSet,
     onAllow: (String) -> Unit,
     onBlock: (String) -> Unit,
     onClearDomain: (String) -> Unit,
     onClear: () -> Unit,
 ) {
+    val entries by entriesFlow.collectAsState()
     var searchInput by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf("") }
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -202,11 +205,13 @@ fun LogsScreen(
                     key = { it.id },
                     contentType = { "query-log-row" },
                 ) { entry ->
+                    // One lookup per row, shared by the badge and both actions.
+                    val rule = remember(entry.domain, userRules) { userRules.ruleFor(entry.domain) }
                     LogRow(
                         entry = entry,
-                        userRule = userRules.ruleFor(entry.domain),
-                        onAllow = { applyRule(entry.domain, allow = true, previous = userRules.ruleFor(entry.domain)) },
-                        onBlock = { applyRule(entry.domain, allow = false, previous = userRules.ruleFor(entry.domain)) },
+                        userRule = rule,
+                        onAllow = { applyRule(entry.domain, allow = true, previous = rule) },
+                        onBlock = { applyRule(entry.domain, allow = false, previous = rule) },
                     )
                 }
             }

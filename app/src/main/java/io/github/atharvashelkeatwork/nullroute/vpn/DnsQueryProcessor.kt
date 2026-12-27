@@ -50,10 +50,19 @@ sealed interface QueryOutcome {
  * watchdog's failure counter.
  */
 class DnsQueryProcessor(
-    private val filterEngine: DomainFilterEngine,
+    @Volatile private var filterEngine: DomainFilterEngine,
     private val blockedResponseMode: BlockedResponseMode = BlockedResponseMode.ZERO_ADDRESS,
     private val bypassFiltering: () -> Boolean = { false },
 ) {
+
+    /**
+     * Atomically swaps in a richer rule engine (e.g. after remote lists finish
+     * loading) without interrupting the TUN. [filterEngine] is volatile so
+     * concurrent packet handlers always observe a fully constructed engine.
+     */
+    fun replaceFilterEngine(engine: DomainFilterEngine) {
+        filterEngine = engine
+    }
 
     suspend fun process(
         query: DnsQuery,

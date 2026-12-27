@@ -40,15 +40,26 @@ class QueryLogStore(
     }
 
     fun record(domain: String, outcome: QueryLogOutcome, detail: String? = null) {
+        // Domains arriving from DnsQueryProcessor are already normalized
+        // lowercase; only pay for a lowercase copy when one is needed.
+        val needsLower = domain.any { it in 'A'..'Z' }
+        val normalized = if (needsLower) domain.lowercase(Locale.ROOT) else domain
         synchronized(lock) {
             val entry = QueryLogEntry(
                 id = nextId++,
-                domain = domain.lowercase(Locale.ROOT),
+                domain = normalized,
                 outcome = outcome,
                 detail = detail,
                 timestampMillis = clock(),
             )
-            _entries.value = (listOf(entry) + _entries.value).take(maxEntries)
+            val current = _entries.value
+            val next = ArrayList<QueryLogEntry>(minOf(current.size + 1, maxEntries))
+            next.add(entry)
+            for (existing in current) {
+                if (next.size >= maxEntries) break
+                next.add(existing)
+            }
+            _entries.value = next
         }
     }
 

@@ -33,14 +33,19 @@ class DnsResponseCache(
     }
 
     /** @return a response patched for [query], or `null` on miss/expiry. */
-    fun get(query: ByteArray): ByteArray? = synchronized(entries) {
+    fun get(query: ByteArray): ByteArray? {
+        // Parse/patch outside the lock so concurrent queries never serialize
+        // on string allocation and response copying.
         val key = keyOf(query) ?: return null
-        val entry = entries[key] ?: return null
-        if (clock() >= entry.expiresAtMillis) {
-            entries.remove(key)
-            return null
+        val entry = synchronized(entries) {
+            val found = entries[key] ?: return null
+            if (clock() >= found.expiresAtMillis) {
+                entries.remove(key)
+                return null
+            }
+            found
         }
-        patchForQuery(entry.response, query)
+        return patchForQuery(entry.response, query)
     }
 
     /** @return true when the response was cacheable and stored. */

@@ -38,6 +38,7 @@ import io.github.atharvashelkeatwork.nullroute.filter.UserRuleSet
 import io.github.atharvashelkeatwork.nullroute.log.QueryLogEntry
 import io.github.atharvashelkeatwork.nullroute.upstream.DohPreset
 import io.github.atharvashelkeatwork.nullroute.vpn.VpnStatus
+import kotlinx.coroutines.flow.StateFlow
 
 /** Root Compose tree: flat terminal navigation bar plus the four tabs. */
 @Composable
@@ -47,7 +48,9 @@ fun NullRouteApp(
     dohPreset: DohPreset,
     autoStartOnBoot: Boolean,
     themeMode: ThemeMode,
-    logEntries: List<QueryLogEntry>,
+    // Passed as a flow, not a collected list: only the Logs tab collects it,
+    // so live DNS traffic cannot recompose the other tabs.
+    logEntries: StateFlow<List<QueryLogEntry>>,
     bypassedPackages: Set<String>,
     userRules: UserRuleSet,
     syncState: FilterSyncState,
@@ -57,6 +60,7 @@ fun NullRouteApp(
     onToggleProtection: () -> Unit,
     onDohPresetSelected: (DohPreset) -> Unit,
     onAutoStartChanged: (Boolean) -> Unit,
+    onOpenVpnSettings: () -> Unit,
     onCycleTheme: () -> Unit,
     onDismissChromeSecureDnsTip: () -> Unit,
     onAllowDomain: (String) -> Unit,
@@ -109,12 +113,13 @@ fun NullRouteApp(
                         onToggleProtection = onToggleProtection,
                         onDohPresetSelected = onDohPresetSelected,
                         onAutoStartChanged = onAutoStartChanged,
+                        onOpenVpnSettings = onOpenVpnSettings,
                         onCycleTheme = onCycleTheme,
                         onDismissChromeSecureDnsTip = onDismissChromeSecureDnsTip,
                     )
 
                     AppTab.LOGS -> LogsScreen(
-                        entries = logEntries,
+                        entriesFlow = logEntries,
                         userRules = userRules,
                         onAllow = onAllowDomain,
                         onBlock = onBlockDomain,

@@ -19,10 +19,12 @@ class ImmutableSafeAllowlist private constructor(
 
     val entries: List<String> get() = domains
 
-    fun contains(domain: String): Boolean = trie.match(domain) != null
+    fun contains(domain: String): Boolean = trie.match(SuffixHashChain(domain)) != null
 
     /** Returns the allowlist entry that matched, or null. */
-    fun matchedRule(domain: String): String? = trie.match(domain)
+    fun matchedRule(domain: String): String? = trie.match(SuffixHashChain(domain))
+
+    internal fun matchedRule(chain: SuffixHashChain): String? = trie.match(chain)
 
     companion object {
         val EMPTY: ImmutableSafeAllowlist = fromLines(emptySequence())

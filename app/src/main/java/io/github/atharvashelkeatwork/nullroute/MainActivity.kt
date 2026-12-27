@@ -1,21 +1,27 @@
 package io.github.atharvashelkeatwork.nullroute
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.flow.collect
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.atharvashelkeatwork.nullroute.apps.DefaultBypassPackages
@@ -87,7 +93,9 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
             }
             // The in-app override must also flip the system bar icon contrast.
-            SideEffect {
+            // Keyed on darkTheme so window-controller writes happen only when
+            // the theme actually changes, not on every recomposition.
+            LaunchedEffect(darkTheme) {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !darkTheme
                     isAppearanceLightNavigationBars = !darkTheme
@@ -95,9 +103,39 @@ class MainActivity : ComponentActivity() {
             }
 
             NullRouteTheme(mode = themeMode) {
-                val status by VpnStatusRepository.holder.status.collectAsState()
-                val logEntries by QueryLogRepository.store.entries.collectAsState()
+                val fullStatus by VpnStatusRepository.holder.status.collectAsState()
+                // Counters change on every DNS query; the rest of the tree only
+                // needs structural state. derivedStateOf stops NullRouteApp
+                // from recomposing at DNS query rate.
+                val status by remember {
+                    derivedStateOf { fullStatus.withoutCounters() }
+                }
                 val syncState by listManager.syncState.collectAsState()
+
+                // Stable callback instances: recreated lambdas would defeat
+                // Compose skipping for the whole tree on every emission.
+                val onToggleProtection = remember {
+                    { toggleProtection(VpnStatusRepository.holder.status.value) }
+                }
+                val onAutoStartChanged = remember {
+                    { enabled: Boolean ->
+                        autoStartOnBoot = enabled
+                        preferences.autoStartOnBoot = enabled
+                    }
+                }
+                val onCycleTheme = remember {
+                    {
+                        themeMode = themeMode.next()
+                        themePreferences.mode = themeMode
+                    }
+                }
+                val onDismissChromeSecureDnsTip = remember {
+                    {
+                        preferences.chromeSecureDnsTipDismissed = true
+                        chromeSecureDnsTipVisible = false
+                    }
+                }
+                val onClearLog = remember { { QueryLogRepository.store.clear() } }
 
                 NullRouteApp(
                     status = status,
@@ -105,33 +143,25 @@ class MainActivity : ComponentActivity() {
                     dohPreset = dohPreset,
                     autoStartOnBoot = autoStartOnBoot,
                     themeMode = themeMode,
-                    logEntries = logEntries,
+                    logEntries = QueryLogRepository.store.entries,
                     bypassedPackages = bypassedPackages,
                     userRules = userRuleSet,
                     syncState = syncState,
                     chromeSecureDnsTipVisible = chromeSecureDnsTipVisible,
                     appsRepository = appsRepository,
                     listManager = listManager,
-                    onToggleProtection = { toggleProtection(status) },
-                    onDohPresetSelected = ::selectDohPreset,
-                    onAutoStartChanged = {
-                        autoStartOnBoot = it
-                        preferences.autoStartOnBoot = it
-                    },
-                    onCycleTheme = {
-                        themeMode = themeMode.next()
-                        themePreferences.mode = themeMode
-                    },
-                    onDismissChromeSecureDnsTip = {
-                        preferences.chromeSecureDnsTipDismissed = true
-                        chromeSecureDnsTipVisible = false
-                    },
-                    onAllowDomain = ::allowDomain,
-                    onBlockDomain = ::blockDomain,
-                    onClearDomain = ::clearDomain,
-                    onClearLog = { QueryLogRepository.store.clear() },
-                    onBypassChanged = ::setBypass,
-                    onListsChanged = ::restartProtectionIfActive,
+                    onToggleProtection = onToggleProtection,
+                    onDohPresetSelected = remember { ::selectDohPreset },
+                    onAutoStartChanged = onAutoStartChanged,
+                    onOpenVpnSettings = remember { ::openVpnSettings },
+                    onCycleTheme = onCycleTheme,
+                    onDismissChromeSecureDnsTip = onDismissChromeSecureDnsTip,
+                    onAllowDomain = remember { ::allowDomain },
+                    onBlockDomain = remember { ::blockDomain },
+                    onClearDomain = remember { ::clearDomain },
+                    onClearLog = onClearLog,
+                    onBypassChanged = remember { ::setBypass },
+                    onListsChanged = remember { ::restartProtectionIfActive },
                 )
             }
         }
@@ -140,6 +170,16 @@ class MainActivity : ComponentActivity() {
         // First launch: the bundled list is only a fallback, so pull the
         // high-coverage remote lists once in the background.
         lifecycleScope.launch { listManager.ensureInitialSync() }
+        // Remote list installs/updates take effect without tearing down the TUN.
+        lifecycleScope.launch {
+            var wasSyncing = false
+            listManager.syncState.collect { sync ->
+                if (wasSyncing && !sync.syncing && VpnStatusRepository.holder.status.value.running) {
+                    reloadVpnRules()
+                }
+                wasSyncing = sync.syncing
+            }
+        }
     }
 
     override fun onResume() {
@@ -173,6 +213,7 @@ class MainActivity : ComponentActivity() {
     // --- protection --------------------------------------------------------
 
     private fun toggleProtection(status: VpnStatus) {
+        if (status.starting) return
         when {
             status.running -> stopVpn()
             status.paused -> resumeVpn()
@@ -205,7 +246,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /** Rebuilds the filter pipeline so rule/settings changes apply immediately. */
+    /** Rebuilds the filter pipeline so bypass/DoH changes apply immediately. */
     private fun restartProtectionIfActive() {
         val status = VpnStatusRepository.holder.status.value
         if (!status.running && !status.paused) return
@@ -213,6 +254,29 @@ class MainActivity : ComponentActivity() {
             this,
             Intent(this, NullRouteVpnService::class.java).setAction(NullRouteVpnService.ACTION_RESTART),
         )
+    }
+
+    /** Swaps in freshly downloaded filter rules without interrupting the tunnel. */
+    private fun reloadVpnRules() {
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, NullRouteVpnService::class.java)
+                .setAction(NullRouteVpnService.ACTION_RELOAD_RULES),
+        )
+    }
+
+    /** Opens Android's VPN settings where Always-on VPN can be enabled for nullroute. */
+    private fun openVpnSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Intent(Settings.ACTION_VPN_SETTINGS)
+        } else {
+            Intent("android.net.vpn.SETTINGS")
+        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
     }
 
     // --- settings and rules -------------------------------------------------

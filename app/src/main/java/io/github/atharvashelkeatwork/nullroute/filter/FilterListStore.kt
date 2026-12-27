@@ -3,6 +3,7 @@ package io.github.atharvashelkeatwork.nullroute.filter
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStreamWriter
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -46,8 +47,9 @@ class FilterListStore(
         val safeId = sanitize(id)
         if (safeId != id) return InstallResult(false, message = "Invalid list id")
 
-        val parsed = FilterRuleParser.parse(text)
-        val ruleCount = parsed.blocked.size + parsed.exceptions.size
+        // Stream-count instead of materializing thousands of Strings in hash
+        // sets just to validate the rule count.
+        val ruleCount = FilterRuleParser.count(text.lineSequence())
         if (ruleCount < minRules) {
             return InstallResult(
                 false,
@@ -62,8 +64,17 @@ class FilterListStore(
         val temp = File(directory, "$id.txt.tmp")
         return try {
             FileOutputStream(temp).use { out ->
-                out.write(text.toByteArray(Charsets.UTF_8))
-                out.flush()
+                // Chunked encoding avoids allocating a second full-size byte
+                // array for a 50 MB list.
+                val writer = OutputStreamWriter(out, Charsets.UTF_8)
+                var offset = 0
+                val chunk = 64 * 1024
+                while (offset < text.length) {
+                    val end = (offset + chunk).coerceAtMost(text.length)
+                    writer.write(text, offset, end - offset)
+                    offset = end
+                }
+                writer.flush()
                 out.fd.sync()
             }
             moveAtomically(temp, target)

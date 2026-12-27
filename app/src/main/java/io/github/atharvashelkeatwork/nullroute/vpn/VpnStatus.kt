@@ -27,6 +27,8 @@ enum class PauseReason {
  */
 data class VpnStatus(
     val running: Boolean = false,
+    val starting: Boolean = false,
+    val activationFailed: Boolean = false,
     val paused: Boolean = false,
     val pauseReason: PauseReason? = null,
     val captivePortalActive: Boolean = false,
@@ -38,6 +40,13 @@ data class VpnStatus(
     val failedQueries: Long = 0,
 ) {
     val totalQueries: Long get() = blockedQueries + allowedQueries + failedQueries
+
+    /**
+     * Copy with live counters zeroed. Two statuses that differ only in counters
+     * compare equal after this, so Compose `derivedStateOf` can skip whole-tree
+     * recomposition on every DNS query.
+     */
+    fun withoutCounters(): VpnStatus = copy(blockedQueries = 0, allowedQueries = 0, failedQueries = 0)
 }
 
 /** Thread-safe holder shared by the VPN service, tile and UI. */
@@ -46,20 +55,50 @@ class VpnStatusHolder {
     private val _status = MutableStateFlow(VpnStatus())
     val status: StateFlow<VpnStatus> = _status.asStateFlow()
 
+    /** The tunnel is being established; the UI shows real progress, not an optimistic guess. */
+    fun onStarting() {
+        _status.update {
+            it.copy(starting = true, activationFailed = false, paused = false, pauseReason = null)
+        }
+    }
+
     fun onStarted() {
-        _status.update { it.copy(running = true, paused = false, pauseReason = null) }
+        _status.update {
+            it.copy(
+                running = true,
+                starting = false,
+                activationFailed = false,
+                paused = false,
+                pauseReason = null,
+            )
+        }
     }
 
     fun onStopped() {
-        _status.update { it.copy(running = false, paused = false, pauseReason = null) }
+        _status.update {
+            it.copy(
+                running = false,
+                starting = false,
+                activationFailed = false,
+                paused = false,
+                pauseReason = null,
+            )
+        }
+    }
+
+    /** The tunnel could not be created (missing consent, another VPN, boot race). */
+    fun onStartFailed() {
+        _status.update {
+            it.copy(running = false, starting = false, activationFailed = true)
+        }
     }
 
     fun onPaused(reason: PauseReason) {
-        _status.update { it.copy(paused = true, pauseReason = reason) }
+        _status.update { it.copy(paused = true, starting = false, pauseReason = reason) }
     }
 
     fun onResumed() {
-        _status.update { it.copy(paused = false, pauseReason = null) }
+        _status.update { it.copy(paused = false, starting = false, pauseReason = null) }
     }
 
     fun onWatchdogState(state: WatchdogState) {

@@ -1,5 +1,7 @@
 package io.github.atharvashelkeatwork.nullroute.filter
 
+import java.io.File
+
 /**
  * Pure-Kotlin domain filter with strict precedence:
  *
@@ -8,63 +10,56 @@ package io.github.atharvashelkeatwork.nullroute.filter
  * Matching is suffix-based on label boundaries, so `ad.example.com` also
  * matches `cdn.ad.example.com` but never `notad.example.com`.
  *
- * Rule text is streamed directly into the tries: with several hundred
- * thousand remote rules, keeping the intermediate string lists alive would
- * double the memory footprint for no benefit.
+ * Rules stream directly into flat suffix indexes: [fromFiles] reads one
+ * downloaded list at a time and never retains the raw list text in memory
+ * alongside the index, which keeps peak heap low for 1M+ rule lists and lets
+ * a cancelled reload abort between lines.
  */
-class DomainFilterEngine(ruleSet: FilterRuleSet) {
+class DomainFilterEngine private constructor(builder: Builder) {
 
-    private val safeAllowlist: ImmutableSafeAllowlist = ruleSet.safeAllowlist
+    private val safeAllowlist: ImmutableSafeAllowlist = builder.safeAllowlist
 
-    private val blocklistTrie: DomainSuffixTrie
-    private val blocklistExceptionTrie: DomainSuffixTrie
-    private val userBlocklistTrie: DomainSuffixTrie
-    private val userBlocklistExceptionTrie: DomainSuffixTrie
-    private val userAllowlistTrie: DomainSuffixTrie
+    private val blocklistTrie: DomainSuffixTrie = builder.blocklist
+    private val blocklistExceptionTrie: DomainSuffixTrie = builder.blocklistExceptions
+    private val userBlocklistTrie: DomainSuffixTrie = builder.userBlocklist
+    private val userBlocklistExceptionTrie: DomainSuffixTrie = builder.userBlocklistExceptions
+    private val userAllowlistTrie: DomainSuffixTrie = builder.userAllowlist
 
     /** Number of rules skipped because they were not supported. */
-    val ignoredRuleCount: Int
+    val ignoredRuleCount: Int = builder.ignored
 
     /** Number of active rules loaded into the tries (block + exception + user). */
-    val ruleCount: Int
+    val ruleCount: Int = builder.rules
 
-    init {
-        val blocklist = build(ruleSet.blocklistRules)
-        blocklistTrie = blocklist.blocked
-        blocklistExceptionTrie = blocklist.exceptions
-
-        val userBlocklist = build(ruleSet.userBlocklistRules)
-        userBlocklistTrie = userBlocklist.blocked
-        userBlocklistExceptionTrie = userBlocklist.exceptions
-
-        // Both allowlist rule shapes mean the same thing for the user list.
-        val userAllowlist = build(ruleSet.userAllowlistRules, exceptionsIntoBlocked = true)
-        userAllowlistTrie = userAllowlist.blocked
-
-        ignoredRuleCount = blocklist.ignored + userBlocklist.ignored + userAllowlist.ignored
-        ruleCount = blocklist.rules + userBlocklist.rules + userAllowlist.rules
-    }
+    constructor(ruleSet: FilterRuleSet) : this(Builder().apply {
+        safeAllowlist = ruleSet.safeAllowlist
+        repeat(ruleSet.blocklistRules, onBlocked = ::addBlocked, onException = ::addBlocklistException)
+        repeat(ruleSet.userBlocklistRules, onBlocked = ::addUserBlocklist, onException = ::addUserBlocklistException)
+        repeat(ruleSet.userAllowlistRules, onBlocked = ::addUserAllowlist, onException = ::addUserAllowlist)
+    })
 
     fun evaluate(rawDomain: String): FilterDecision {
         val domain = DomainNormalizer.normalize(rawDomain)
             ?: return FilterDecision(blocked = false, reason = FilterDecision.Reason.NO_MATCH)
 
-        safeAllowlist.matchedRule(domain)?.let {
+        // One right-to-left rolling-hash pass covers all six filter indexes.
+        val chain = SuffixHashChain(domain)
+        safeAllowlist.matchedRule(chain)?.let {
             return FilterDecision(false, FilterDecision.Reason.SAFE_ALLOWLIST, it)
         }
-        userAllowlistTrie.match(domain)?.let {
+        userAllowlistTrie.match(chain)?.let {
             return FilterDecision(false, FilterDecision.Reason.USER_ALLOWLIST, it)
         }
-        userBlocklistExceptionTrie.match(domain)?.let {
+        userBlocklistExceptionTrie.match(chain)?.let {
             return FilterDecision(false, FilterDecision.Reason.USER_ALLOWLIST, it)
         }
-        userBlocklistTrie.match(domain)?.let {
+        userBlocklistTrie.match(chain)?.let {
             return FilterDecision(true, FilterDecision.Reason.USER_BLOCKLIST, it)
         }
-        blocklistExceptionTrie.match(domain)?.let {
+        blocklistExceptionTrie.match(chain)?.let {
             return FilterDecision(false, FilterDecision.Reason.BLOCKLIST_EXCEPTION, it)
         }
-        blocklistTrie.match(domain)?.let {
+        blocklistTrie.match(chain)?.let {
             return FilterDecision(true, FilterDecision.Reason.BLOCKLIST, it)
         }
         return FilterDecision(false, FilterDecision.Reason.NO_MATCH)
@@ -72,42 +67,103 @@ class DomainFilterEngine(ruleSet: FilterRuleSet) {
 
     fun isBlocked(rawDomain: String): Boolean = evaluate(rawDomain).blocked
 
-    private class TrieBuild(
-        val blocked: DomainSuffixTrie,
-        val exceptions: DomainSuffixTrie,
-        val ignored: Int,
-        val rules: Int,
-    )
+    companion object {
 
-    private companion object {
-        fun build(
-            texts: List<String>,
-            exceptionsIntoBlocked: Boolean = false,
-        ): TrieBuild {
-            val blocked = DomainSuffixTrie()
-            val exceptions = DomainSuffixTrie()
-            var ignored = 0
-            var rules = 0
-
-            val addBlocked: (String) -> Unit = { domain ->
-                if (blocked.add(domain)) rules++
-            }
-            val addException: (String) -> Unit = { domain ->
-                if (exceptionsIntoBlocked) {
-                    if (blocked.add(domain)) rules++
-                } else if (exceptions.add(domain)) {
-                    rules++
+        /**
+         * Streams every rule source directly into the index, reading downloaded
+         * files one at a time so only a single line buffer is ever resident.
+         * [isActive] is polled between lines so cancelled reloads stop promptly.
+         */
+        fun fromFiles(
+            safeAllowlistText: String,
+            bundledBlocklistText: String,
+            downloadedFiles: List<File>,
+            userRules: UserRuleSet = UserRuleSet.EMPTY,
+            isActive: () -> Boolean = { true },
+        ): DomainFilterEngine {
+            val builder = Builder()
+            if (!isActive()) error("Rule load cancelled")
+            builder.safeAllowlist = ImmutableSafeAllowlist.fromText(safeAllowlistText)
+            builder.feed(
+                bundledBlocklistText.lineSequence(),
+                isActive = isActive,
+                onBlocked = builder::addBlocked,
+            )
+            for (file in downloadedFiles) {
+                if (!isActive()) error("Rule load cancelled")
+                if (!file.isFile) continue
+                file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    builder.feed(lines, isActive, builder::addBlocked) {
+                        builder.addBlocklistException(it)
+                    }
                 }
             }
-
-            for (text in texts) {
-                ignored += FilterRuleParser.parseInto(
-                    lines = text.lineSequence(),
-                    onBlocked = addBlocked,
-                    onException = addException,
+            if (userRules.blocklistText.isNotBlank()) {
+                builder.feed(
+                    userRules.blocklistText.lineSequence(),
+                    isActive = isActive,
+                    onBlocked = builder::addUserBlocklist,
                 )
             }
-            return TrieBuild(blocked, exceptions, ignored, rules)
+            if (userRules.allowlistText.isNotBlank()) {
+                builder.feed(
+                    userRules.allowlistText.lineSequence(),
+                    isActive = isActive,
+                    onBlocked = builder::addUserAllowlist,
+                )
+            }
+            return DomainFilterEngine(builder)
         }
+
+        private fun Builder.repeat(
+            texts: List<String>,
+            onBlocked: (String) -> Unit,
+            onException: (String) -> Unit,
+        ) {
+            for (text in texts) {
+                feed(text.lineSequence(), onBlocked = onBlocked, onException = onException)
+            }
+        }
+
+        private fun Builder.feed(
+            lines: Sequence<String>,
+            isActive: () -> Boolean = { true },
+            onBlocked: (String) -> Unit,
+            onException: (String) -> Unit = {},
+        ) {
+            ignored += FilterRuleParser.parseInto(lines, onBlocked, onException, isActive)
+        }
+    }
+}
+
+/** Mutable accumulator used only while constructing a [DomainFilterEngine]. */
+private class Builder {
+    var safeAllowlist: ImmutableSafeAllowlist = ImmutableSafeAllowlist.EMPTY
+    val blocklist = DomainSuffixTrie()
+    val blocklistExceptions = DomainSuffixTrie()
+    val userBlocklist = DomainSuffixTrie()
+    val userBlocklistExceptions = DomainSuffixTrie()
+    val userAllowlist = DomainSuffixTrie()
+    var ignored = 0
+    var rules = 0
+
+    fun addBlocked(domain: String) {
+        if (blocklist.add(domain)) rules++
+    }
+
+    fun addBlocklistException(domain: String) {
+        if (blocklistExceptions.add(domain)) rules++
+    }
+
+    fun addUserBlocklist(domain: String) {
+        if (userBlocklist.add(domain)) rules++
+    }
+
+    fun addUserBlocklistException(domain: String) {
+        if (userBlocklistExceptions.add(domain)) rules++
+    }
+
+    fun addUserAllowlist(domain: String) {
+        if (userAllowlist.add(domain)) rules++
     }
 }

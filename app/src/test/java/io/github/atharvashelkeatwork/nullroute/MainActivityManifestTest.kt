@@ -67,6 +67,26 @@ class MainActivityManifestTest {
     }
 
     @Test
+    fun `boot receiver listens for BOOT_COMPLETED`() {
+        val receiver = Regex("<receiver[^>]*\\.VpnBootReceiver[^>]*>.*?</receiver>", RegexOption.DOT_MATCHES_ALL)
+            .find(manifest)?.value
+            ?: error("VpnBootReceiver declaration missing")
+        assertTrue(receiver.contains("android.intent.action.BOOT_COMPLETED"))
+        assertTrue(manifest.contains("android.permission.RECEIVE_BOOT_COMPLETED"))
+    }
+
+    @Test
+    fun `VPN service declares boot-safe foreground service types and permissions`() {
+        val service = Regex("<service[^>]*\\.NullRouteVpnService[^>]*>.*?</service>", RegexOption.DOT_MATCHES_ALL)
+            .find(manifest)?.value
+            ?: error("NullRouteVpnService declaration missing")
+        assertTrue(service.contains("android:foregroundServiceType=\"systemExempted|specialUse\""))
+        assertTrue(service.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
+        assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"))
+        assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_SPECIAL_USE"))
+    }
+
+    @Test
     fun `launcher icons contain no legacy bitmap mipmaps`() {
         val res = listOf(File("src/main/res"), File("app/src/main/res"))
             .firstOrNull(File::isDirectory)
