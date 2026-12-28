@@ -188,30 +188,27 @@ fun DashboardScreen(
 
         item { SectionTitle("guardrails") }
 
-        item {
-            ExpandableStatusCard(
-                title = "Private DNS",
-                status = if (privateDnsActive) {
-                    "ON · bypassing local filter"
-                } else {
-                    "OFF · local filtering active"
-                },
-                statusColor = if (privateDnsActive) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-            ) {
-                Text(
-                    text = "Android Private DNS sends lookups straight to a remote " +
-                        "resolver and bypasses the VPN's DNS filtering. Keep it on " +
-                        "Automatic (or Off) while nullroute is protecting you.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+        // Guardrails are remedies, shown only while the setting they
+        // guard is actually violated (see GuardrailVisibility). Private
+        // DNS off / auto-start on => those rows disappear entirely.
+        if (GuardrailVisibility.privateDnsWarningVisible(privateDnsActive)) {
+            item {
+                ExpandableStatusCard(
+                    title = "Private DNS",
+                    status = "ON · bypassing local filter",
+                    statusColor = MaterialTheme.colorScheme.error,
+                ) {
+                    Text(
+                        text = "Android Private DNS sends lookups straight to a remote " +
+                            "resolver and bypasses the VPN's DNS filtering. Keep it on " +
+                            "Automatic (or Off) while nullroute is protecting you.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
 
-        if (chromeSecureDnsTipVisible) {
+        if (GuardrailVisibility.chromeTipVisible(!chromeSecureDnsTipVisible)) {
             item { ChromeSecureDnsTip(onDismiss = onDismissChromeSecureDnsTip) }
         }
 
@@ -226,23 +223,29 @@ fun DashboardScreen(
             }
         }
 
-        item {
-            HairlineCard {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "Always-on VPN",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = "For guaranteed auto-start before unlock, enable Always-on VPN " +
-                            "for nullroute in Android's VPN settings.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = onOpenVpnSettings) { Text("Open VPN settings") }
+        // Only as the fallback when the user turned auto-start off; with
+        // "Start on boot" on, the VPN already reconnects by itself.
+        if (GuardrailVisibility.alwaysOnHintVisible(autoStartOnBoot)) {
+            item {
+                HairlineCard {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "Always-on VPN",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = "Auto-start is off, so nullroute will not reconnect after a " +
+                                "reboot by itself. For guaranteed auto-start before unlock, enable " +
+                                "Always-on VPN for nullroute in Android's VPN settings — or turn " +
+                                "on \"Start on boot\" above.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onOpenVpnSettings) { Text("Open VPN settings") }
+                    }
                 }
             }
         }

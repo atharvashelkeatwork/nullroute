@@ -8,7 +8,8 @@ import io.github.atharvashelkeatwork.nullroute.upstream.DohPreset
  * Persistent VPN settings.
  *
  * Everything here is written by the service and read by the UI/tile/boot
- * receiver, so defaults are chosen to be safe: no auto-start, no paused state,
+ * receiver, so defaults are chosen to be safe: auto-start on (consent is the
+ * opt-in), no paused state,
  * Cloudflare DoH and the zero-address blocked response.
  */
 class VpnPreferences(context: Context) {
@@ -20,8 +21,14 @@ class VpnPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_PAUSED_BY_USER, false)
         set(value) = prefs.edit().putBoolean(KEY_PAUSED_BY_USER, value).apply()
 
+    /**
+     * Auto-connect after reboot/update. Defaults to ON: granting VPN
+     * consent and turning protection on is the user's opt-in, so the
+     * VPN must come back by itself without a separate toggle flip.
+     * An explicit user OFF is stored and always respected.
+     */
     var autoStartOnBoot: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_START, false)
+        get() = prefs.getBoolean(KEY_AUTO_START, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_START, value).apply()
 
     /** Last known protection state, used by the Quick Settings tile. */

@@ -142,7 +142,17 @@ class NullRouteVpnService : VpnService() {
             ACTION_RESUME -> resumeProtection()
             ACTION_RESTART -> restartPipeline()
             ACTION_RELOAD_RULES -> reloadFullRules()
-            else -> ensureStarted()
+            else -> {
+                // ACTION_START / null-intent cold start (boot receiver,
+                // tile, or the system restarting us for Always-on VPN).
+                // Auto-connect is explicit intent to run: a pause left
+                // over from the previous process/session must not strand
+                // a cold-started service in PAUSED while Android shows
+                // the VPN as connected. An explicit user OFF (toggle)
+                // still wins because autoStartOnBoot is then false.
+                if (preferences.autoStartOnBoot) preferences.pausedByUser = false
+                ensureStarted()
+            }
         }
         return START_STICKY
     }
@@ -739,7 +749,10 @@ class NullRouteVpnService : VpnService() {
         private const val MAX_IN_FLIGHT_QUERIES = 64
         private const val PACKET_QUEUE_CAPACITY = 128
         private const val NETWORK_FLUSH_DEBOUNCE_MS = 2_000L
-        private val ESTABLISH_RETRY_DELAYS = longArrayOf(0L, 1_000L, 3_000L, 8_000L)
+        // Backoff spans ~57s so a boot-time race (no network yet, another
+        // VPN still tearing down, OEM services still starting) recovers
+        // by itself instead of the service giving up and stopping.
+        private val ESTABLISH_RETRY_DELAYS = longArrayOf(0L, 1_000L, 3_000L, 8_000L, 15_000L, 30_000L)
         private val FGS_TYPES = intArrayOf(
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,

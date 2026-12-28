@@ -72,6 +72,9 @@ class MainActivityManifestTest {
             .find(manifest)?.value
             ?: error("VpnBootReceiver declaration missing")
         assertTrue(receiver.contains("android.intent.action.BOOT_COMPLETED"))
+        assertTrue(receiver.contains("android.intent.action.MY_PACKAGE_REPLACED"))
+        assertTrue(receiver.contains("android.intent.action.QUICKBOOT_POWERON"))
+        assertTrue(receiver.contains("android:exported=\"true\""))
         assertTrue(manifest.contains("android.permission.RECEIVE_BOOT_COMPLETED"))
     }
 

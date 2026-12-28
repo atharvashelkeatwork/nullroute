@@ -44,6 +44,40 @@ class BootStartPolicyTest {
     }
 
     @Test
+    fun `app update and quickboot also reconnect automatically`() {
+        assertEquals(
+            BootDecision.START,
+            BootStartPolicy.shouldAutoStart(
+                action = Intent.ACTION_MY_PACKAGE_REPLACED,
+                autoStartOnBoot = true,
+                pausedByUser = false,
+            ),
+        )
+        assertEquals(
+            BootDecision.START_AND_CLEAR_PAUSE,
+            BootStartPolicy.shouldAutoStart(
+                action = BootStartPolicy.ACTION_QUICKBOOT_POWERON,
+                autoStartOnBoot = true,
+                pausedByUser = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `explicit auto-start off blocks every reconnect trigger`() {
+        for (action in BootStartPolicy.AUTO_START_ACTIONS) {
+            assertEquals(
+                BootDecision.IGNORE,
+                BootStartPolicy.shouldAutoStart(
+                    action = action,
+                    autoStartOnBoot = false,
+                    pausedByUser = false,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `non-boot broadcasts are ignored`() {
         assertEquals(
             BootDecision.IGNORE,

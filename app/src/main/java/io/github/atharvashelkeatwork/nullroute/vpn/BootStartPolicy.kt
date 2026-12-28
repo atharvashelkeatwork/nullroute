@@ -24,14 +24,23 @@ enum class BootDecision {
  */
 object BootStartPolicy {
 
+    /** Boot-like events after which protection must reconnect by itself. */
+    val AUTO_START_ACTIONS: Set<String> = setOf(
+        Intent.ACTION_BOOT_COMPLETED,
+        Intent.ACTION_MY_PACKAGE_REPLACED,
+        ACTION_QUICKBOOT_POWERON,
+    )
+
     fun shouldAutoStart(
         action: String?,
         autoStartOnBoot: Boolean,
         pausedByUser: Boolean,
     ): BootDecision = when {
-        action != Intent.ACTION_BOOT_COMPLETED -> BootDecision.IGNORE
+        action !in AUTO_START_ACTIONS -> BootDecision.IGNORE
         !autoStartOnBoot -> BootDecision.IGNORE
         pausedByUser -> BootDecision.START_AND_CLEAR_PAUSE
         else -> BootDecision.START
     }
+
+    const val ACTION_QUICKBOOT_POWERON: String = "android.intent.action.QUICKBOOT_POWERON"
 }

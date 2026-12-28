@@ -227,6 +227,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVpn() {
+        markAutoStartEnabled()
         ContextCompat.startForegroundService(
             this,
             Intent(this, NullRouteVpnService::class.java).setAction(NullRouteVpnService.ACTION_START),
@@ -234,10 +235,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resumeVpn() {
+        markAutoStartEnabled()
         ContextCompat.startForegroundService(
             this,
             Intent(this, NullRouteVpnService::class.java).setAction(NullRouteVpnService.ACTION_RESUME),
         )
+    }
+
+    /** Turning protection on is the auto-connect opt-in; it must survive reboot. */
+    private fun markAutoStartEnabled() {
+        autoStartOnBoot = true
+        preferences.autoStartOnBoot = true
     }
 
     private fun stopVpn() {

@@ -1,9 +1,34 @@
 # STATE.md
 
 STATUS: COMPLETE
-CURRENT_MILESTONE: none (M1-M12 complete + boot/activation reliability + performance)
+CURRENT_MILESTONE: none (M1-M12 complete + boot/activation reliability + performance + auto-connect/guardrails 1.0.3)
 COMPLETED_MILESTONES: [M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12]
 LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
+
+## This Beat — Completed Work (Auto-Connect & Violation-Only Guardrails, v1.0.3)
+- Root cause of "system shows the VPN connected but nullroute does not
+  reconnect": `autoStartOnBoot` defaulted OFF (a separate toggle nobody
+  flipped), the boot receiver was `exported=false`, a stale
+  `pausedByUser` survived into Always-on/cold starts and stranded the
+  service PAUSED, and TUN establishment gave up after ~12s at boot.
+- Auto-connect is now the default: `VpnPreferences.autoStartOnBoot`
+  defaults ON (consent + turning protection on is the opt-in; an
+  explicit OFF is stored and respected), `MainActivity.startVpn`/
+  `resumeVpn` and the QS tile persist it ON, and `BootStartPolicy`
+  reconnects on BOOT_COMPLETED, QUICKBOOT_POWERON and
+  MY_PACKAGE_REPLACED (receiver now `exported=true`, and it skips the
+  start when VPN consent is not granted). Cold starts
+  (ACTION_START / null-intent Always-on restart) clear a stale pause
+  when auto-start is on; establish retry backoff widened to ~57s.
+- Guardrails are violation-only (`ui/GuardrailVisibility`): the Private
+  DNS card shows only while Private DNS is active, the Always-on VPN
+  hint shows only while auto-start is OFF, and the Chrome tip shows
+  only until dismissed. When every setting follows, the guardrails
+  section is just the "Start on boot" control. Top warning cards were
+  already conditional and are unchanged.
+- Version bumped to 1.0.3 (versionCode 4, above the withdrawn 1.1.0's
+  code 3 so it installs over it). Not tagged/signed yet: signing needs
+  the interactive keystore password.
 
 ## This Beat — Completed Work (Reboot Auto-Start & Activation Delay Fixes)
 - Diagnosed the two reported bugs: (1) `VpnBootReceiver` only handled
@@ -96,7 +121,7 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 - `./scripts/verify.sh` → PASS (static invariants, assembleDebug, testDebugUnitTest)
 - `./scripts/verify.sh --final` → PASS: all final checks succeeded, APK ready at
   `app/build/outputs/apk/debug/nullroute-debug.apk`
-- `testDebugUnitTest` → 252 tests, 0 failures, 0 errors, 1 skipped (gated benchmark)
+- `testDebugUnitTest` → 259 tests, 0 failures, 0 errors, 1 skipped (gated benchmark)
 - Anti-brick invariants confirmed: DNS-only TUN routes (`10.111.222.1/32`,
   `fd00:111:222::1/128`), `addDisallowedApplication(packageName)` +
   `protect(socket)`, <=2500ms upstream timeout / 5-failure fail-open, captive
@@ -119,3 +144,5 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 ## Next Action
 None — all milestones M1-M12 are complete, the reported boot and activation
 bugs are fixed, performance work is benchmarked, and the final gate passes.
+v1.0.3 (auto-connect + violation-only guardrails) is committed and verified;
+tag/sign/release it when ready (signing needs the interactive keystore password).

@@ -36,6 +36,8 @@ class NullRouteTileService : TileService() {
             startService(intent)
             setTileActive(false)
         } else {
+            // Turning protection on via the tile is the auto-connect opt-in.
+            preferences.autoStartOnBoot = true
             intent.action = NullRouteVpnService.ACTION_START
             ContextCompat.startForegroundService(this, intent)
             setTileActive(true)
