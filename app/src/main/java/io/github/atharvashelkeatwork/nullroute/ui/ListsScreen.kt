@@ -52,6 +52,15 @@ fun ListsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text(
+            text = "Why these lists? The defaults (HaGeZi Multi PRO + OISD Big) already " +
+                "cover most rules between them. The optional lists overlap them heavily " +
+                "and are deduplicated, so enabling everything adds few new domains — " +
+                "see each list's note below. The bundled lists always stay active as a " +
+                "fallback.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -111,6 +120,11 @@ fun ListsScreen(
                                 )
                                 Text(
                                     text = source.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = source.rationale,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

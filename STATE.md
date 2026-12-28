@@ -29,6 +29,15 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 - Version bumped to 1.0.3 (versionCode 4, above the withdrawn 1.1.0's
   code 3 so it installs over it). Not tagged/signed yet: signing needs
   the interactive keystore password.
+- Follow-up fix (same unreleased 1.0.3): HaGeZi Multi PRO never updated
+  because upstream restructured — the old jsDelivr
+  `@latest/domains/pro.txt` URL returns HTTP 403 (raw path 404). Pointed
+  at the plain-domain successor
+  `raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt`
+  (live-verified HTTP 200, 239,510 rules matching upstream's Pro count).
+  Each catalog entry now carries a `rationale` shown in the Lists tab
+  explaining why it was selected (two defaults, two heavily-overlapping
+  optionals), plus a header note that defaults already cover most rules.
 
 ## This Beat — Completed Work (Reboot Auto-Start & Activation Delay Fixes)
 - Diagnosed the two reported bugs: (1) `VpnBootReceiver` only handled
@@ -121,7 +130,7 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 - `./scripts/verify.sh` → PASS (static invariants, assembleDebug, testDebugUnitTest)
 - `./scripts/verify.sh --final` → PASS: all final checks succeeded, APK ready at
   `app/build/outputs/apk/debug/nullroute-debug.apk`
-- `testDebugUnitTest` → 259 tests, 0 failures, 0 errors, 1 skipped (gated benchmark)
+- `testDebugUnitTest` → 260 tests, 0 failures, 0 errors, 1 skipped (gated benchmark)
 - Anti-brick invariants confirmed: DNS-only TUN routes (`10.111.222.1/32`,
   `fd00:111:222::1/128`), `addDisallowedApplication(packageName)` +
   `protect(socket)`, <=2500ms upstream timeout / 5-failure fail-open, captive

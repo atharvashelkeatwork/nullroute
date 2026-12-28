@@ -14,7 +14,7 @@ class FilterListCatalogTest {
     @Test
     fun `catalog points at the documented real list urls`() {
         assertEquals(
-            "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/pro.txt",
+            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt",
             FilterListCatalog.HAGEZI.url,
         )
         assertEquals("https://big.oisd.nl/domainswild2", FilterListCatalog.OISD.url)
@@ -26,6 +26,13 @@ class FilterListCatalogTest {
             "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt",
             FilterListCatalog.ADGUARD.url,
         )
+    }
+
+    @Test
+    fun `every list explains why it was selected`() {
+        for (source in FilterListCatalog.ALL) {
+            assertTrue("Missing selection rationale for ${source.id}", source.rationale.isNotBlank())
+        }
     }
 
     @Test

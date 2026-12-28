@@ -69,7 +69,7 @@
     2. AdGuard/ABP domain format (`||ad.example.com^`, `@@||safe.example.com^`)
     3. Plain domain lists (one domain per line, e.g., HaGeZi `pro.txt` and OISD `domainswild2`, ignoring `#` / `!` comments and stripping leading `*.` or `.`).
   - Configure default enabled remote filter lists with real, high-coverage URLs:
-    - **HaGeZi Multi PRO** (`https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/pro.txt`) — enabled by default
+    - **HaGeZi Multi PRO** (`https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt`) — enabled by default
     - **OISD Big** (`https://big.oisd.nl/domainswild2`) — enabled by default
     - **StevenBlack Unified** (`https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts`) — optional
     - **AdGuard DNS Filter** (`https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt`) — optional
