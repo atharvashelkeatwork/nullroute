@@ -24,16 +24,13 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,13 +57,6 @@ fun DashboardScreen(
     onToggleProtection: () -> Unit,
     onDohPresetSelected: (DohPreset) -> Unit,
     onAutoStartChanged: (Boolean) -> Unit,
-    localSplitDnsEnabled: Boolean,
-    localDomainSuffix: String,
-    localTargetHost: String,
-    lastResolvedLocalIp: String?,
-    onLocalSplitDnsChanged: (Boolean) -> Unit,
-    onLocalSplitDnsSettingsChanged: (String, String) -> Unit,
-    onTestLocalResolve: () -> Unit,
     onOpenVpnSettings: () -> Unit,
     onCycleTheme: () -> Unit,
     onDismissChromeSecureDnsTip: () -> Unit,
@@ -236,20 +226,6 @@ fun DashboardScreen(
             }
         }
 
-        item { SectionTitle("local split dns") }
-
-        item {
-            LocalSplitDnsCard(
-                enabled = localSplitDnsEnabled,
-                domainSuffix = localDomainSuffix,
-                targetHost = localTargetHost,
-                lastResolvedIp = lastResolvedLocalIp,
-                onEnabledChanged = onLocalSplitDnsChanged,
-                onSettingsChanged = onLocalSplitDnsSettingsChanged,
-                onTestResolve = onTestLocalResolve,
-            )
-        }
-
         item {
             HairlineCard {
                 Column(
@@ -268,70 +244,6 @@ fun DashboardScreen(
                     )
                     TextButton(onClick = onOpenVpnSettings) { Text("Open VPN settings") }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LocalSplitDnsCard(
-    enabled: Boolean,
-    domainSuffix: String,
-    targetHost: String,
-    lastResolvedIp: String?,
-    onEnabledChanged: (Boolean) -> Unit,
-    onSettingsChanged: (String, String) -> Unit,
-    onTestResolve: () -> Unit,
-) {
-    var suffix by remember(domainSuffix) { mutableStateOf(domainSuffix) }
-    var target by remember(targetHost) { mutableStateOf(targetHost) }
-
-    HairlineCard {
-        SwitchRow(
-            title = "Local split DNS",
-            subtitle = "Resolve .$domainSuffix names on your LAN, never via public DoH",
-            checked = enabled,
-            onCheckedChange = onEnabledChanged,
-        )
-        if (enabled) {
-            Column(
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = suffix,
-                    onValueChange = { suffix = it },
-                    label = { Text("Local domain suffix") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = target,
-                    onValueChange = { target = it },
-                    label = { Text("Target host or IPv4") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    supportingText = {
-                        Text("mDNS name like hp-homeserver.local, or e.g. 10.250.81.211")
-                    },
-                )
-                Text(
-                    text = "Last resolved: ${lastResolvedIp ?: "not yet resolved"}",
-                    style = MaterialTheme.typography.labelSmall.tnum(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { onSettingsChanged(suffix, target) }) {
-                        Text("Save settings")
-                    }
-                    TextButton(onClick = onTestResolve) { Text("Test resolve") }
-                }
-                Text(
-                    text = "Saving restarts protection briefly; the resolved-IP cache " +
-                        "also clears automatically when the network changes.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

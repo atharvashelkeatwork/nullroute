@@ -26,7 +26,6 @@ import io.github.atharvashelkeatwork.nullroute.log.QueryLogRepository
 import io.github.atharvashelkeatwork.nullroute.upstream.CaptivePortalMonitor
 import io.github.atharvashelkeatwork.nullroute.upstream.ConnectivityWatchdog
 import io.github.atharvashelkeatwork.nullroute.upstream.DnsResponseCache
-import io.github.atharvashelkeatwork.nullroute.upstream.LocalMdnsResolver
 import io.github.atharvashelkeatwork.nullroute.upstream.OkHttpDohTransport
 import io.github.atharvashelkeatwork.nullroute.upstream.SocketProtector
 import io.github.atharvashelkeatwork.nullroute.upstream.UpstreamDnsClient
@@ -86,7 +85,6 @@ class NullRouteVpnService : VpnService() {
     private var upstreamCache: DnsResponseCache? = null
     private var okHttpClient: OkHttpClient? = null
     private var upstreamClient: UpstreamDnsClient? = null
-    private var localMdnsResolver: LocalMdnsResolver? = null
     private var queryProcessor: DnsQueryProcessor? = null
     private var ruleLoadJob: Job? = null
     private var engine: DnsTunEngine? = null
@@ -144,7 +142,6 @@ class NullRouteVpnService : VpnService() {
             ACTION_RESUME -> resumeProtection()
             ACTION_RESTART -> restartPipeline()
             ACTION_RELOAD_RULES -> reloadFullRules()
-            ACTION_TEST_LOCAL_DNS -> testLocalResolve()
             else -> ensureStarted()
         }
         return START_STICKY
@@ -266,19 +263,12 @@ class NullRouteVpnService : VpnService() {
         )
         upstreamClient = upstream
 
-        val mdnsResolver = LocalMdnsResolver(protector = protector)
-        localMdnsResolver = mdnsResolver
-
         DnsQueryProcessor(
             filterEngine = filterEngine,
             blockedResponseMode = preferences.blockedResponseMode,
             bypassFiltering = {
                 val state = watchdog.state.value
                 state.filteringPaused || state.failOpen
-            },
-            localSplitDns = { preferences.localSplitConfig() },
-            localResolver = { host ->
-                mdnsResolver.resolve(host).also { statusHolder.onLocalResolvedIp(it) }
             },
         ).also { processor ->
             queryProcessor = processor
@@ -458,24 +448,6 @@ class NullRouteVpnService : VpnService() {
                         outcome.attemptedSources.joinToString(","),
                     )
                 }
-
-                is QueryOutcome.Local -> {
-                    if (outcome.success) {
-                        statusHolder.recordAllowed()
-                        QueryLogRepository.store.record(
-                            outcome.domain,
-                            QueryLogOutcome.ALLOWED,
-                            outcome.detail,
-                        )
-                    } else {
-                        statusHolder.recordFailed()
-                        QueryLogRepository.store.record(
-                            outcome.domain,
-                            QueryLogOutcome.FAILED,
-                            outcome.detail,
-                        )
-                    }
-                }
             }
         }
         for (response in result.packets) {
@@ -520,8 +492,6 @@ class NullRouteVpnService : VpnService() {
         upstreamCache = null
         okHttpClient = null
         upstreamClient = null
-        localMdnsResolver?.clearCache()
-        localMdnsResolver = null
         queryProcessor = null
         engine = null
         initialised.set(false)
@@ -599,21 +569,7 @@ class NullRouteVpnService : VpnService() {
         }
     }
 
-    /** Dashboard "Test resolve": re-resolves the split-DNS target on the LAN. */
-    private fun testLocalResolve() {
-        val resolver = localMdnsResolver ?: return
-        val target = preferences.localTargetHost
-        scope.launch {
-            val ip = runCatching { resolver.resolve(target) }.getOrNull()
-            statusHolder.onLocalResolvedIp(ip)
-            Log.i(TAG, "Local split-DNS test resolve $target -> ${ip ?: "unresolved"}")
-        }
-    }
-
     private fun onNetworkChanged() {
-        // Hotspot restarts / handoffs can move the home server to a new IP:
-        // drop the mDNS cache immediately so the next local query re-resolves.
-        localMdnsResolver?.clearCache()
         // A handoff fires onAvailable(new) and onLost(old) back to back;
         // flushing the cache and every pooled TLS connection twice (and on
         // every flapping capability bounce) just forces cold handshakes.
@@ -776,7 +732,6 @@ class NullRouteVpnService : VpnService() {
         const val ACTION_RESUME = "io.github.atharvashelkeatwork.nullroute.action.RESUME"
         const val ACTION_RESTART = "io.github.atharvashelkeatwork.nullroute.action.RESTART"
         const val ACTION_RELOAD_RULES = "io.github.atharvashelkeatwork.nullroute.action.RELOAD_RULES"
-        const val ACTION_TEST_LOCAL_DNS = "io.github.atharvashelkeatwork.nullroute.action.TEST_LOCAL_DNS"
 
         const val CHANNEL_ID = "nullroute_vpn"
         const val NOTIFICATION_ID = 1001
