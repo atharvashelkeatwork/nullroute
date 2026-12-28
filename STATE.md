@@ -27,8 +27,12 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
   section is just the "Start on boot" control. Top warning cards were
   already conditional and are unchanged.
 - Version bumped to 1.0.3 (versionCode 4, above the withdrawn 1.1.0's
-  code 3 so it installs over it). Not tagged/signed yet: signing needs
-  the interactive keystore password.
+  code 3 so it installs over it). Signed (certificate
+  `d0141c3b…` verified), installed over wireless ADB 2026-12-28 and
+  verified on-device: ACTIVE auto-connected, 752,874 rules, HaGeZi
+  Multi PRO "Updated Dec 28, 07:18 · 239,510 rules". Tagged `v1.0.3`
+  and published as a GitHub Release with APK + sha256
+  (`0303a645…b49839`); one APK in `release/nullroute v1.0.3/`.
 - Follow-up fix (same unreleased 1.0.3): HaGeZi Multi PRO never updated
   because upstream restructured — the old jsDelivr
   `@latest/domains/pro.txt` URL returns HTTP 403 (raw path 404). Pointed
@@ -153,5 +157,5 @@ LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 ## Next Action
 None — all milestones M1-M12 are complete, the reported boot and activation
 bugs are fixed, performance work is benchmarked, and the final gate passes.
-v1.0.3 (auto-connect + violation-only guardrails) is committed and verified;
-tag/sign/release it when ready (signing needs the interactive keystore password).
+v1.0.3 (auto-connect + violation-only guardrails + HaGeZi URL fix) is
+committed, signed, installed on-device and released (tag `v1.0.3`).
