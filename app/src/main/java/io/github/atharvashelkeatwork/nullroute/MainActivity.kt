@@ -4,8 +4,10 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.VpnService
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var themePreferences: ThemePreferences
 
     private var privateDnsActive by mutableStateOf(false)
+    private var batteryUnrestricted by mutableStateOf(true)
     private var bypassedPackages by mutableStateOf<Set<String>>(emptySet())
     private var userRuleSet by mutableStateOf(UserRuleSet.EMPTY)
     private var dohPreset by mutableStateOf(DohPreset.CLOUDFLARE)
@@ -84,6 +87,7 @@ class MainActivity : ComponentActivity() {
         themeMode = themePreferences.mode
         chromeSecureDnsTipVisible = !preferences.chromeSecureDnsTipDismissed
         privateDnsActive = isPrivateDnsActive()
+        batteryUnrestricted = isBatteryUnrestricted()
 
         setContent {
             val systemDark = isSystemInDarkTheme()
@@ -153,6 +157,8 @@ class MainActivity : ComponentActivity() {
                     onToggleProtection = onToggleProtection,
                     onDohPresetSelected = remember { ::selectDohPreset },
                     onAutoStartChanged = onAutoStartChanged,
+                    batteryUnrestricted = batteryUnrestricted,
+                    onOpenBatterySettings = remember { ::openBatterySettings },
                     onOpenVpnSettings = remember { ::openVpnSettings },
                     onCycleTheme = onCycleTheme,
                     onDismissChromeSecureDnsTip = onDismissChromeSecureDnsTip,
@@ -185,6 +191,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         privateDnsActive = isPrivateDnsActive()
+        batteryUnrestricted = isBatteryUnrestricted()
     }
 
     /**
@@ -285,6 +292,27 @@ class MainActivity : ComponentActivity() {
         } catch (e: ActivityNotFoundException) {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }
+    }
+
+    /** Opens battery-optimization settings so nullroute can run unrestricted. */
+    private fun openBatterySettings() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: ActivityNotFoundException) {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    private fun isBatteryUnrestricted(): Boolean {
+        val manager = getSystemService(PowerManager::class.java) ?: return true
+        return manager.isIgnoringBatteryOptimizations(packageName)
     }
 
     // --- settings and rules -------------------------------------------------

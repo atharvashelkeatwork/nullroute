@@ -81,6 +81,7 @@ class NullRouteVpnService : VpnService() {
 
     private var watchdog: ConnectivityWatchdog? = null
     private var watchdogJob: Job? = null
+    private var watchdogResumeJob: Job? = null
     private var captivePortalMonitor: CaptivePortalMonitor? = null
     private var upstreamCache: DnsResponseCache? = null
     private var okHttpClient: OkHttpClient? = null
@@ -107,6 +108,10 @@ class NullRouteVpnService : VpnService() {
             val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             val captive = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
             if (validated && !captive) {
+                // A validated network clears the fail-open latch; without this
+                // the resume below would hit establishWithRetry's failOpen
+                // guard and the service would stop itself.
+                watchdog?.onUpstreamSuccess()
                 val status = statusHolder.status.value
                 if (status.paused &&
                     status.pauseReason == PauseReason.UPSTREAM_FAILURE &&
@@ -200,7 +205,12 @@ class NullRouteVpnService : VpnService() {
                 updateNotification()
             } finally {
                 starting.set(false)
-                if (!running.get() && !preferences.pausedByUser && !stopped.get()) {
+                // Never stopSelf out from under a watchdog pause: the service
+                // must stay alive so the scheduled self-heal resume can
+                // re-establish the tunnel when the upstream recovers.
+                if (!running.get() && !preferences.pausedByUser && !stopped.get() &&
+                    !statusHolder.status.value.paused
+                ) {
                     stopProtection()
                 }
             }
@@ -481,6 +491,38 @@ class NullRouteVpnService : VpnService() {
         statusHolder.onPaused(reason)
         preferences.protectionRunning = false
         updateNotification()
+        if (reason == PauseReason.UPSTREAM_FAILURE) {
+            scheduleWatchdogResume()
+        } else {
+            cancelWatchdogResume()
+        }
+    }
+
+    /**
+     * Self-heal for watchdog fail-open pauses. Previously a pause only
+     * resumed on a fresh NET_CAPABILITY_VALIDATED event, which may never
+     * fire again on a network that stays validated (e.g. a DoH outage), so
+     * protection stayed off until the user noticed. Now it retries by
+     * itself; if the upstream is still down the watchdog re-trips after 5
+     * failures and this reschedules. User pauses never auto-resume.
+     */
+    private fun scheduleWatchdogResume() {
+        watchdogResumeJob?.cancel()
+        watchdogResumeJob = scope.launch {
+            delay(WATCHDOG_RESUME_DELAY_MS)
+            val status = statusHolder.status.value
+            if (!stopped.get() && !preferences.pausedByUser &&
+                status.paused && status.pauseReason == PauseReason.UPSTREAM_FAILURE
+            ) {
+                Log.i(TAG, "Auto-resuming after upstream-failure pause")
+                resumeProtection()
+            }
+        }
+    }
+
+    private fun cancelWatchdogResume() {
+        watchdogResumeJob?.cancel()
+        watchdogResumeJob = null
     }
 
     /** Rebuilds the DNS pipeline (rules, upstream preset, bypass list) and re-establishes the TUN. */
@@ -496,6 +538,7 @@ class NullRouteVpnService : VpnService() {
         ruleLoadJob = null
         watchdogJob?.cancel()
         watchdogJob = null
+        cancelWatchdogResume()
         captivePortalMonitor?.stop()
         captivePortalMonitor = null
         watchdog = null
@@ -508,13 +551,21 @@ class NullRouteVpnService : VpnService() {
     }
 
     private fun resumeProtection() {
+        cancelWatchdogResume()
         preferences.pausedByUser = false
+        // Clear the fail-open latch before re-establishing: establishWithRetry
+        // refuses to run while failOpen is set, and with the TUN closed there
+        // are no queries that could ever clear it — a watchdog pause would
+        // otherwise be permanent (or stop the service via ensureStarted's
+        // finally block). A still-dead upstream simply re-trips the watchdog.
+        watchdog?.reset()
         statusHolder.onResumed()
         ensureStarted()
     }
 
     private fun stopProtection() {
         stopped.set(true)
+        cancelWatchdogResume()
         closeTun()
         statusHolder.onStopped()
         preferences.protectionRunning = false
@@ -752,7 +803,9 @@ class NullRouteVpnService : VpnService() {
         // Backoff spans ~57s so a boot-time race (no network yet, another
         // VPN still tearing down, OEM services still starting) recovers
         // by itself instead of the service giving up and stopping.
-        private val ESTABLISH_RETRY_DELAYS = longArrayOf(0L, 1_000L, 3_000L, 8_000L, 15_000L, 30_000L)
+        private val ESTABLISH_RETRY_DELAYS =
+            longArrayOf(0L, 1_000L, 3_000L, 8_000L, 15_000L, 30_000L, 60_000L)
+        private const val WATCHDOG_RESUME_DELAY_MS = 15_000L
         private val FGS_TYPES = intArrayOf(
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,

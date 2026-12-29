@@ -1,11 +1,29 @@
 # STATE.md
 
 STATUS: COMPLETE
-CURRENT_MILESTONE: none (M1-M12 complete + boot/activation reliability + performance + auto-connect/guardrails 1.0.3)
+CURRENT_MILESTONE: none (M1-M12 complete + watchdog self-heal 1.0.4)
 COMPLETED_MILESTONES: [M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12]
 LAST_VERIFICATION: PASS (./scripts/verify.sh --final)
 
-## This Beat — Completed Work (Auto-Connect & Violation-Only Guardrails, v1.0.3)
+## This Beat — Completed Work (Watchdog Self-Heal, v1.0.4)
+- Root cause of "stops randomly with no reboot": a deadlock in the
+  fail-open path. 5 consecutive upstream failures paused protection
+  (`UPSTREAM_FAILURE`), but (a) resuming required a fresh
+  VALIDATED-capabilities event that may never fire again, and
+  (b) `resumeProtection()` never reset the watchdog, so
+  `establishWithRetry`'s failOpen guard skipped establishment and
+  `ensureStarted`'s finally block then stopped the service entirely.
+- Fix: validated-network events clear the latch (`onUpstreamSuccess`),
+  `resumeProtection()` resets the watchdog before re-establishing,
+  `ensureStarted` no longer stopSelf()s out from under a pause, and a
+  15s self-heal timer (`scheduleWatchdogResume`) auto-resumes
+  upstream-failure pauses (re-tripping if the upstream is still down);
+  user pauses never auto-resume. Boot establish retries extended with a
+  60s step (attempts out to ~117s). Dashboard gains a Battery card
+  (unrestricted status + settings shortcut) for OEM background kills.
+- Version bumped to 1.0.4 (versionCode 5), tag `v1.0.4`.
+
+## Previous Beat — Completed Work (Auto-Connect & Violation-Only Guardrails, v1.0.3)
 - Root cause of "system shows the VPN connected but nullroute does not
   reconnect": `autoStartOnBoot` defaulted OFF (a separate toggle nobody
   flipped), the boot receiver was `exported=false`, a stale

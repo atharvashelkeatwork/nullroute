@@ -57,6 +57,8 @@ fun DashboardScreen(
     onToggleProtection: () -> Unit,
     onDohPresetSelected: (DohPreset) -> Unit,
     onAutoStartChanged: (Boolean) -> Unit,
+    batteryUnrestricted: Boolean,
+    onOpenBatterySettings: () -> Unit,
     onOpenVpnSettings: () -> Unit,
     onCycleTheme: () -> Unit,
     onDismissChromeSecureDnsTip: () -> Unit,
@@ -220,6 +222,37 @@ fun DashboardScreen(
                     checked = autoStartOnBoot,
                     onCheckedChange = onAutoStartChanged,
                 )
+            }
+        }
+
+        item {
+            HairlineCard {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Battery",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = if (batteryUnrestricted) {
+                            "Unrestricted — your phone maker won't kill nullroute in the background."
+                        } else {
+                            "Restricted — some phone makers kill VPNs in the background, which " +
+                                "looks like nullroute stopping by itself. Set Battery to Unrestricted."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (batteryUnrestricted) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.tertiary
+                        },
+                    )
+                    if (!batteryUnrestricted) {
+                        TextButton(onClick = onOpenBatterySettings) { Text("Open battery settings") }
+                    }
+                }
             }
         }
 
